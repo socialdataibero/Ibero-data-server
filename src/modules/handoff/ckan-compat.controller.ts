@@ -23,9 +23,18 @@ export class CkanCompatController {
         username: payload.username,
         display_name: payload.displayName,
         download_token: payload.downloadToken,
+        session_token: payload.sessionToken ?? null,
         ibero_context: payload.ibero ?? null,
         canvas: payload.canvas ?? null,
       },
     };
+  }
+
+  /** vistrace calls this with the session token from the handoff to learn whether the account is still active. */
+  @Post('duckdb_check_session')
+  @HttpCode(HttpStatus.OK)
+  async checkSession(@Body('token') token?: string) {
+    const active = !!token && token.length < 4096 && (await this.handoffService.isSessionActive(token));
+    return active ? { success: true } : { success: false, error: { message: 'Session is no longer active' } };
   }
 }

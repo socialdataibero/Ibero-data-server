@@ -5,9 +5,13 @@ import { HandoffService } from './handoff.service.js';
 const user = { id: 'u1', email: 'u1@example.test', fullName: 'User One', isSysadmin: false, tokenVersion: 2 };
 const context = { organizationId: 'org-1', organizationName: 'Org', datasetId: 'd1', datasetTitle: 'Dataset' };
 
-function makeService() {
+function makeService(activeVersion = 2) {
   const config = new ConfigService({ API_BASE_URL: 'http://api.test', VISTRACE_URL: 'http://vistrace.test' });
-  return new HandoffService(new JwtService({ secret: 'test-secret' }), config);
+  const authService = {
+    validateUser: async (payload: { sub: string; ver?: number }) =>
+      payload.sub === user.id && payload.ver === activeVersion ? user : null,
+  };
+  return new HandoffService(new JwtService({ secret: 'test-secret' }), config, authService as any);
 }
 
 function payloadOf(service: HandoffService, url: string) {
@@ -38,5 +42,33 @@ describe('HandoffService session version', () => {
     const url = service.buildResourceHandoffUrl(user, 'http://api.test/file', 'file.parquet', { ...context, canPublish: true });
     const publishToken = payloadOf(service, url)?.ibero?.publishToken as string;
     expect(jwt.decode(publishToken).ver).toBe(2);
+  });
+});
+
+describe('HandoffService vistrace session check', () => {
+  it('hands out a session token that stays active while the account does', async () => {
+    const service = makeService();
+    const url = service.buildResourceHandoffUrl(user, 'http://api.test/file', 'file.parquet', { ...context, canPublish: false });
+    const sessionToken = payloadOf(service, url)?.sessionToken as string;
+    expect(await service.isSessionActive(sessionToken)).toBe(true);
+  });
+
+  it('reports the session as revoked once the token version changes', async () => {
+    const issuer = makeService();
+    const url = issuer.buildResourceHandoffUrl(user, 'http://api.test/file', 'file.parquet', { ...context, canPublish: false });
+    const sessionToken = payloadOf(issuer, url)?.sessionToken as string;
+    expect(await makeService(3).isSessionActive(sessionToken)).toBe(false);
+  });
+
+  it('does not accept download tokens as session tokens', async () => {
+    const service = makeService();
+    expect(await service.isSessionActive(service.createDownloadToken(user))).toBe(false);
+  });
+
+  it('gives public visitors no session token', () => {
+    const service = makeService();
+    const visitor = { ...user, email: 'visitor-1@public.ibero-data' };
+    const url = service.buildResourceHandoffUrl(visitor, 'http://api.test/file', 'file.parquet', { ...context, canPublish: false });
+    expect(payloadOf(service, url)?.sessionToken).toBeUndefined();
   });
 });

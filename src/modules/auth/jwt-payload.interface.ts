@@ -4,6 +4,8 @@ export interface JwtPayload {
   isSysadmin: boolean;
   /** User.tokenVersion when the token was issued; missing on tokens from before SDI-133, read as 0. */
   ver?: number;
+  /** Set on tokens handed to vistrace (download, publish, session check); only their own guards accept them. */
+  purpose?: string;
 }
 
 export interface AuthenticatedUser {

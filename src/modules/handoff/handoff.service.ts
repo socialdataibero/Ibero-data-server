@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { randomBytes } from 'node:crypto';
 import type { AuthenticatedUser, JwtPayload } from '../auth/jwt-payload.interface.js';
+import { AuthService } from '../auth/auth.service.js';
 
 export interface IberoContext {
   apiUrl: string;
@@ -38,6 +39,8 @@ export interface HandoffPayload {
   username: string;
   displayName: string;
   downloadToken: string;
+  /** Missing for public visitors, who have no account to revoke. */
+  sessionToken?: string;
   ibero?: IberoContext;
   canvas?: CanvasHandoff;
 }
@@ -49,10 +52,13 @@ export interface PublishTokenPayload extends JwtPayload {
 }
 
 export const PUBLISH_PURPOSE = 'vistrace_publish';
+export const DOWNLOAD_PURPOSE = 'vistrace_download';
+export const SESSION_PURPOSE = 'vistrace_session';
 
 const TTL_MS = 300_000;
 const DOWNLOAD_TOKEN_TTL = '10m';
 const PUBLISH_TOKEN_TTL = '12h';
+const SESSION_TOKEN_TTL = '12h';
 
 @Injectable()
 export class HandoffService {
@@ -61,6 +67,7 @@ export class HandoffService {
   constructor(
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    private readonly authService: AuthService,
   ) {}
 
   buildResourceHandoffUrl(
@@ -123,9 +130,27 @@ export class HandoffService {
 
   createDownloadToken(user: AuthenticatedUser): string {
     return this.jwtService.sign(
-      { sub: user.id, email: user.email, isSysadmin: user.isSysadmin, ver: user.tokenVersion } satisfies JwtPayload,
+      { sub: user.id, email: user.email, isSysadmin: user.isSysadmin, ver: user.tokenVersion, purpose: DOWNLOAD_PURPOSE } satisfies JwtPayload,
       { expiresIn: DOWNLOAD_TOKEN_TTL },
     );
+  }
+
+  /** Lets vistrace re-check that the account is still active and its sessions were not revoked. */
+  createSessionToken(user: AuthenticatedUser): string {
+    return this.jwtService.sign(
+      { sub: user.id, email: user.email, isSysadmin: user.isSysadmin, ver: user.tokenVersion, purpose: SESSION_PURPOSE } satisfies JwtPayload,
+      { expiresIn: SESSION_TOKEN_TTL },
+    );
+  }
+
+  async isSessionActive(token: string): Promise<boolean> {
+    try {
+      const payload = await this.jwtService.verifyAsync<JwtPayload>(token);
+      if (payload.purpose !== SESSION_PURPOSE) return false;
+      return !!(await this.authService.validateUser(payload));
+    } catch {
+      return false;
+    }
   }
 
   consume(token: string): HandoffPayload | null {
@@ -142,7 +167,14 @@ export class HandoffService {
     const downloadToken = this.createDownloadToken(user);
     const token = randomBytes(32).toString('base64url');
     this.store.set(token, {
-      payload: { username: user.email, displayName: user.fullName, downloadToken, ibero, canvas },
+      payload: {
+        username: user.email,
+        displayName: user.fullName,
+        downloadToken,
+        sessionToken: isPublicVisitorEmail(user.email) ? undefined : this.createSessionToken(user),
+        ibero,
+        canvas,
+      },
       expiresAt: Date.now() + TTL_MS,
     });
     return token;
@@ -186,4 +218,8 @@ export class HandoffService {
       if (entry.expiresAt < now) this.store.delete(token);
     }
   }
+}
+
+function isPublicVisitorEmail(email: string): boolean {
+  return /@public\.ibero-data$/i.test(email);
 }

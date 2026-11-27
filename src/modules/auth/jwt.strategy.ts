@@ -18,7 +18,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload) {
-    const user = await this.authService.validateUser(payload);
+    // Tokens issued for vistrace live in its browser storage: they must never act as a full Ibero Data session.
+    const user = payload.purpose ? null : await this.authService.validateUser(payload);
     if (!user) {
       throw new UnauthorizedException({ code: 'invalid_token', message: 'Invalid or expired token.' });
     }
