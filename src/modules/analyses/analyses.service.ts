@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import type { Analysis, Resource } from '@prisma/client';
 import { looksLikeParquet } from '../datasets/resources.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -217,27 +218,36 @@ export class AnalysesService {
     return this.persistResult(analysisId, (path) => writeFile(path, buffer));
   }
 
-  /** Writes the result parquet with `write` and marks the analysis DONE, or FAILED with the error. */
-  private async persistResult(analysisId: string, write: (path: string) => Promise<void>): Promise<Analysis> {
+  /**
+   * Writes a result to a new file of its own and reads it back. Every version gets its own key,
+   * so the result an analysis currently points to is never overwritten or truncated.
+   */
+  private async writeResultVersion(analysisId: string, write: (path: string) => Promise<void>) {
+    const resultKey = `analyses/${analysisId}-${randomUUID()}.parquet`;
+    const resultPath = this.storage.resolvePath(resultKey);
     try {
-      const resultKey = `analyses/${analysisId}.parquet`;
-      const resultPath = this.storage.resolvePath(resultKey);
       await this.storage.ensureDir(resultKey);
       await write(resultPath);
-
       const resultSchema = await this.analysisService.describeSchema(resultPath);
       const countResult = await this.analysisService.runQuery(resultPath, 'SELECT COUNT(*) AS n FROM data');
-      const rowCount = Number((countResult.rows[0] as any)?.n ?? 0);
+      return {
+        resultStorageKey: resultKey,
+        resultColumns: resultSchema as unknown as object,
+        resultRowCount: Number((countResult.rows[0] as any)?.n ?? 0),
+      };
+    } catch (err) {
+      await this.storage.remove(resultKey).catch(() => undefined);
+      throw err;
+    }
+  }
 
+  /** Writes the result parquet with `write` and marks the new analysis DONE, or FAILED with the error. */
+  private async persistResult(analysisId: string, write: (path: string) => Promise<void>): Promise<Analysis> {
+    try {
+      const result = await this.writeResultVersion(analysisId, write);
       return await this.prisma.analysis.update({
         where: { id: analysisId },
-        data: {
-          status: 'DONE',
-          resultStorageKey: resultKey,
-          resultColumns: resultSchema as unknown as object,
-          resultRowCount: rowCount,
-          errorMessage: null,
-        },
+        data: { status: 'DONE', ...result, errorMessage: null },
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unknown error while saving the analysis result.';
@@ -297,8 +307,11 @@ export class AnalysesService {
     await this.getResourceForDataset(datasetId, dto.sourceResourceId);
     const recipe = await this.parseVistraceRecipe(datasetId, dto.recipe);
 
-    await this.prisma.analysis.update({
-      where: { id: analysisId },
+    // The new result is written and validated before anything changes; recipe, metadata and result
+    // then switch together, and only if nobody else updated the analysis in between.
+    const result = await this.writeResultVersion(analysisId, (path) => writeFile(path, buffer));
+    const { count } = await this.prisma.analysis.updateMany({
+      where: { id: analysisId, updatedAt: existing.updatedAt },
       data: {
         sourceResourceId: dto.sourceResourceId,
         title: dto.title,
@@ -307,10 +320,22 @@ export class AnalysesService {
         description: dto.description,
         visibility: dto.visibility,
         vistraceRecipe: recipe as unknown as object,
-        status: 'RUNNING',
+        status: 'DONE',
+        ...result,
+        errorMessage: null,
       },
     });
-    return this.persistUploadedResult(analysisId, buffer);
+    if (count !== 1) {
+      await this.storage.remove(result.resultStorageKey).catch(() => undefined);
+      throw new ConflictException({
+        code: 'analysis_changed',
+        message: 'Someone else updated this analysis at the same time. Reload it and save again.',
+      });
+    }
+    if (existing.resultStorageKey && existing.resultStorageKey !== result.resultStorageKey) {
+      await this.storage.remove(existing.resultStorageKey).catch(() => undefined);
+    }
+    return this.findOne(datasetId, analysisId);
   }
 
   /**
