@@ -44,8 +44,8 @@ export class OrganizationsController {
   }
 
   @Get(':organizationId')
-  findOne(@Param('organizationId') organizationId: string) {
-    return this.organizationsService.findOne(organizationId);
+  findOne(@Param('organizationId') organizationId: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.organizationsService.findOne(organizationId, user);
   }
 
   @Post()

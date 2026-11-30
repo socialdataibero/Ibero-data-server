@@ -3,6 +3,7 @@ import { OrgRole, type Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { LocalStorageService } from '../storage/local-storage.service.js';
 import type { CreateOrganizationDto } from './dto/create-organization.dto.js';
+import type { AuthenticatedUser } from '../auth/jwt-payload.interface.js';
 import type { AddMemberDto } from './dto/add-member.dto.js';
 
 export type OrganizationSort = 'recent' | 'name-asc' | 'name-desc' | 'datasets-desc' | 'members-desc';
@@ -90,7 +91,7 @@ export class OrganizationsService {
     });
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, viewer?: AuthenticatedUser) {
     const org = await this.prisma.organization.findUnique({
       where: { id },
       include: { members: { include: { user: { select: { id: true, email: true, fullName: true } } } } },
@@ -100,6 +101,12 @@ export class OrganizationsService {
         code: 'organization_not_found',
         message: 'Organization not found.',
       });
+    }
+    if (viewer && !viewer.isSysadmin && !org.members.some((member) => member.userId === viewer.id)) {
+      return { ...org, members: org.members.map(({ user, ...member }) => {
+        const { email: _email, ...publicUser } = user;
+        return { ...member, user: publicUser };
+      }) };
     }
     return org;
   }
@@ -125,18 +132,31 @@ export class OrganizationsService {
     });
   }
 
-  addMember(organizationId: string, dto: AddMemberDto) {
-    return this.prisma.organizationMember.upsert({
-      where: { userId_organizationId: { userId: dto.userId, organizationId } },
-      create: { organizationId, userId: dto.userId, role: dto.role },
-      update: { role: dto.role },
+  async addMember(organizationId: string, dto: AddMemberDto) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${organizationId} FOR UPDATE`;
+      if (dto.role !== OrgRole.ADMIN) await this.ensureAdminRemains(tx, organizationId, dto.userId);
+      return tx.organizationMember.upsert({
+        where: { userId_organizationId: { userId: dto.userId, organizationId } },
+        create: { organizationId, userId: dto.userId, role: dto.role },
+        update: { role: dto.role },
+      });
     });
   }
 
-  removeMember(organizationId: string, userId: string) {
-    return this.prisma.organizationMember.delete({
-      where: { userId_organizationId: { userId, organizationId } },
+  async removeMember(organizationId: string, userId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${organizationId} FOR UPDATE`;
+      await this.ensureAdminRemains(tx, organizationId, userId);
+      return tx.organizationMember.delete({ where: { userId_organizationId: { userId, organizationId } } });
     });
+  }
+
+  private async ensureAdminRemains(tx: Prisma.TransactionClient, organizationId: string, userId: string) {
+    const member = await tx.organizationMember.findUnique({ where: { userId_organizationId: { userId, organizationId } } });
+    if (member?.role === OrgRole.ADMIN && await tx.organizationMember.count({ where: { organizationId, role: OrgRole.ADMIN } }) <= 1) {
+      throw new ConflictException({ code: 'last_admin', message: 'The organization must have at least one admin.' });
+    }
   }
 
   async remove(organizationId: string): Promise<void> {

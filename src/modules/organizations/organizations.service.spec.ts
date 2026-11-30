@@ -85,3 +85,39 @@ describe('OrganizationsService.remove', () => {
     expect(deps.prisma.organization.delete).not.toHaveBeenCalled();
   });
 });
+
+describe('OrganizationsService membership protections', () => {
+  function setup(roles: Record<string, string>) {
+    const members = Object.entries(roles).map(([userId, role]) => ({ userId, role, user: { id: userId, email: `${userId}@example.com`, fullName: userId } }));
+    const tx = {
+      $queryRaw: vi.fn(async () => []),
+      organizationMember: {
+        findUnique: vi.fn(async ({ where }: any) => members.find((m) => m.userId === where.userId_organizationId.userId)),
+        count: vi.fn(async () => members.filter((m) => m.role === 'ADMIN').length),
+        upsert: vi.fn(async () => ({})), delete: vi.fn(async () => ({})),
+      },
+    };
+    const prisma = { organization: { findUnique: vi.fn(async () => ({ id: 'org', members })) }, $transaction: (fn: any) => fn(tx) };
+    return { service: new OrganizationsService(prisma as any, {} as any), tx };
+  }
+  it('blocks removing or demoting the last admin', async () => {
+    const { service, tx } = setup({ admin: 'ADMIN', member: 'MEMBER' });
+    await expect(service.removeMember('org', 'admin')).rejects.toMatchObject({ status: 409, response: { code: 'last_admin' } });
+    await expect(service.addMember('org', { userId: 'admin', role: 'MEMBER' })).rejects.toMatchObject({ status: 409, response: { code: 'last_admin' } });
+    expect(tx.organizationMember.delete).not.toHaveBeenCalled();
+    expect(tx.organizationMember.upsert).not.toHaveBeenCalled();
+  });
+  it('allows changes when another admin remains and removing non-admins', async () => {
+    const { service } = setup({ a: 'ADMIN', b: 'ADMIN', c: 'MEMBER' });
+    await expect(service.removeMember('org', 'a')).resolves.toBeDefined();
+    await expect(service.addMember('org', { userId: 'a', role: 'MEMBER' })).resolves.toBeDefined();
+    await expect(service.removeMember('org', 'c')).resolves.toBeDefined();
+  });
+  it('shows emails only to members and sysadmins', async () => {
+    const { service } = setup({ a: 'ADMIN' });
+    const viewer = { id: 'outsider', email: 'x@example.com', fullName: 'X', isSysadmin: false, tokenVersion: 0 };
+    expect((await service.findOne('org', viewer)).members[0].user).not.toHaveProperty('email');
+    expect((await service.findOne('org', { ...viewer, id: 'a' })).members[0].user).toHaveProperty('email');
+    expect((await service.findOne('org', { ...viewer, isSysadmin: true })).members[0].user).toHaveProperty('email');
+  });
+});
