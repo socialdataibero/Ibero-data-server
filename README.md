@@ -169,14 +169,14 @@ Heavy work runs outside the API, in a worker process (`src/worker.ts`), so a job
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
-| `POST` | `/auth/register` | none | Create an account. Returns `{ accessToken }`. |
+| `POST` | `/auth/register` | sysadmin | Create an account. Returns `{ accessToken }`. |
 | `POST` | `/auth/login` | none | Returns `{ accessToken }`. |
 | `GET` | `/users/me` | session | Current user. |
 | `GET` | `/users/me/organizations` | session | Current user's memberships, with each organization. |
 
 Rules:
 
-- Anyone can register. Required fields: `email` (not empty), `password` (8+ characters), `fullName` (2+ characters).
+- Only sysadmins create accounts (SDI-111). Required fields: `email` (valid email), `password` (10+ characters with at least one letter and one digit), `fullName` (2+ characters).
 - Emails are unique. A repeated email returns `409 email_already_registered`.
 - New users are never sysadmins. The only sysadmin path is the seed.
 - The session token is a JWT valid for 7 days. Send it as `Authorization: Bearer <token>`.
@@ -190,8 +190,8 @@ Rules:
 | --- | --- | --- | --- |
 | `GET` | `/organizations` | any user | List. Supports `q`, `term`, `limit`, `offset`, and `sort`: `recent` (default), `name-asc`, `name-desc`, `datasets-desc`, `members-desc`. |
 | `GET` | `/organizations/recent` | any user | The 5 most recent organizations. |
-| `GET` | `/organizations/:organizationId` | any user | One organization, with its members (id, email, name). |
-| `POST` | `/organizations` | any user | Create. |
+| `GET` | `/organizations/:organizationId` | any user | One organization, with its members (id and name, plus email for members and sysadmins). |
+| `POST` | `/organizations` | sysadmin | Create. |
 | `POST` | `/organizations/:organizationId/members` | `ADMIN` | Add a member or change their role. |
 | `DELETE` | `/organizations/:organizationId/members/:userId` | `ADMIN` | Remove a member. |
 | `DELETE` | `/organizations/:organizationId` | `ADMIN` | Delete the organization and everything in it. |
@@ -210,10 +210,11 @@ Rules:
 - Every route with `:organizationId` first checks that the organization exists and returns `404 organization_not_found` if it does not. This happens before the role check, so it applies to sysadmins too, and a missing organization never returns `403`.
 - A sysadmin passes every role check in every organization.
 - "Any user" means any logged-in user, member or not.
-- The creator of an organization becomes its `ADMIN`.
+- The sysadmin who creates an organization becomes its first `ADMIN`.
 - Organization fields: `name` (2+ characters), `slug` (unique, slug format), optional `description`. A taken slug returns `409 organization_slug_taken`.
 - Organizations cannot be edited after creation.
 - Adding a member who already belongs to the organization updates their role. The body is `{ userId, role }`.
+- Adding an unknown user returns `404 user_not_found`. Removing or demoting the last organization administrator returns `409 last_admin`.
 - Deleting an organization deletes its members, datasets, resources and analyses, and removes their files from storage.
 
 ## Datasets
