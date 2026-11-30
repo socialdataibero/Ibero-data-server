@@ -150,6 +150,11 @@ export class AnalysisService {
     assertReadOnlySelect(sql);
     try {
       return await this.withDataView(parquetPath, async (connection) => {
+        // The keyword blacklist misses aliases like parquet_scan: let DuckDB itself refuse any
+        // file but this one, and lock the setting so the query cannot turn it back on.
+        await connection.run(`SET allowed_paths = ['${escapeSqlLiteral(parquetPath)}']`);
+        await connection.run('SET enable_external_access = false');
+        await connection.run('SET lock_configuration = true');
         const userSql = stripTrailingSemicolon(sql);
         const wrapped = `SELECT * FROM (${userSql}) AS _ibero_query LIMIT ${MAX_ROWS}`;
         const reader = await connection.runAndReadAll(wrapped);

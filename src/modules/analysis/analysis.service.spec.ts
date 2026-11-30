@@ -214,6 +214,13 @@ describe('AnalysisService: join / merge entre recursos (DuckDB real)', () => {
       response: { code: 'query_execution_failed', reason: 'syntax_error', message: 'The SQL query has a syntax error.' },
     });
   });
+
+  it('a user query cannot read any file but its own Parquet (SDI-89)', async () => {
+    // parquet_scan slips past the keyword list; DuckDB must refuse it on its own.
+    await expect(service.runQuery(peoplePath, `SELECT * FROM parquet_scan('${dir}/*.parquet')`)).rejects.toBeDefined();
+    await expect(service.runQuery(peoplePath, "SELECT * FROM sniff_csv('/etc/hosts')")).rejects.toBeDefined();
+    expect((await service.runQuery(peoplePath, 'SELECT COUNT(*) AS n FROM data')).rows).toHaveLength(1);
+  });
 });
 
 describe('AnalysisService: Parquet crudo del armonizador (DuckDB real)', () => {
