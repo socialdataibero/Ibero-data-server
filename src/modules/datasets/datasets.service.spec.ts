@@ -1,4 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { DatasetsService } from './datasets.service.js';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
@@ -54,6 +55,19 @@ function makeDeps() {
 function makeService(deps: ReturnType<typeof makeDeps>) {
   return new DatasetsService(deps.prisma as any, deps.storage as any);
 }
+
+describe('DatasetsService.create', () => {
+  it('returns 409 when the database rejects a duplicate slug', async () => {
+    const conflict = new Prisma.PrismaClientKnownRequestError('Unique dataset slug', {
+      code: 'P2002',
+      clientVersion: 'test',
+    });
+    const prisma = { dataset: { create: vi.fn().mockRejectedValue(conflict) } };
+    const service = new DatasetsService(prisma as any, {} as any);
+    await expect(service.create('org-1', { title: 'New dataset', slug: 'taken' }, 'user-1'))
+      .rejects.toMatchObject({ status: 409, response: { code: 'dataset_slug_taken' } });
+  });
+});
 
 describe('DatasetsService.remove', () => {
   it('borra el dataset, su carpeta completa de resources, y los archivos de sus análisis', async () => {

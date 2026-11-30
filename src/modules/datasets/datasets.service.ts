@@ -1,5 +1,5 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { DatasetVisibility, type Prisma } from '@prisma/client';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { DatasetVisibility, Prisma } from '@prisma/client';
 import type { AuthenticatedUser } from '../auth/jwt-payload.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { LocalStorageService } from '../storage/local-storage.service.js';
@@ -165,6 +165,14 @@ export class DatasetsService {
 
     const created = await this.prisma.dataset.create({
       data: { ...rest, organizationId, ownerId, revision, revisionOfId, changelog },
+    }).catch((error: unknown) => {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException({
+          code: 'dataset_slug_taken',
+          message: 'That dataset slug is already in use.',
+        });
+      }
+      throw error;
     });
 
     if (revisionOfId) {
