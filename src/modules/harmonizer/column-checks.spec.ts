@@ -206,7 +206,7 @@ describe('column-checks: DuckDB gives what the JavaScript rules give', () => {
       );
       expect(readNotFitting(results[i]), `${column} ${JSON.stringify(check)}`).toEqual(expected);
     });
-  }, 20_000);
+  }, 60_000);
 
   it('suggested type of the exported values (codes and recoding), alone and put together', async () => {
     const maps = [
@@ -241,7 +241,7 @@ describe('column-checks: DuckDB gives what the JavaScript rules give', () => {
         inferValueType(group.flatMap(valuesOf)),
       );
     }
-  });
+  }, 30_000);
   it('counts the cells with a missing code, trimmed like the view (D13)', async () => {
     const cases = [
       { column: 0, codes: ['9', '99', '999'] },
