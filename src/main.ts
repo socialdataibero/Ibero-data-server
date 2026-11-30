@@ -11,6 +11,8 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
     forceCloseConnections: true,
   });
+  // nginx runs on the same host: trust X-Forwarded-For only from loopback, so rate limits see the client IP.
+  app.getHttpAdapter().getInstance().set('trust proxy', 'loopback');
   app.enableShutdownHooks();
   // Content-Disposition expuesto para que el front pueda leer el nombre de
   // archivo de las descargas hechas por XHR (exportaciones del armonizador).

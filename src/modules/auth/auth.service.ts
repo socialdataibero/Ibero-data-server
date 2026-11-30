@@ -7,6 +7,7 @@ import type { LoginDto } from './dto/login.dto.js';
 import type { AuthenticatedUser, JwtPayload } from './jwt-payload.interface.js';
 
 export const SALT_ROUNDS = 12;
+const DUMMY_HASH = '$2b$12$2Mqj0tgyLUWkRtPmnz.fruwHEDL1hRK64pKNYdB7VqI5dwy4CMZ1O';
 
 @Injectable()
 export class AuthService {
@@ -34,16 +35,9 @@ export class AuthService {
 
   async login(dto: LoginDto) {
     const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
-    if (!user || !user.isActive) {
-      throw new UnauthorizedException({
-        code: 'user_not_found',
-        message: 'User not found or inactive.',
-      });
-    }
-
-    const valid = await bcrypt.compare(dto.password, user.passwordHash);
-    if (!valid) {
-      throw new UnauthorizedException({ code: 'wrong_password', message: 'Incorrect password.' });
+    const valid = await bcrypt.compare(dto.password, user?.passwordHash ?? DUMMY_HASH);
+    if (!user || !user.isActive || !valid) {
+      throw new UnauthorizedException({ code: 'invalid_credentials', message: 'Invalid email or password.' });
     }
 
     return this.buildToken(user.id, user.email, user.isSysadmin, user.tokenVersion);
