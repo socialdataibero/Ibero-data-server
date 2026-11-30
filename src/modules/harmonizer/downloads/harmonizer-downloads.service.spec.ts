@@ -98,7 +98,9 @@ describe('HarmonizerDownloadsService', () => {
 
     afterEach(async () => {
       await service.onApplicationShutdown();
-      process.env.TMPDIR = originalTmp;
+      // Assigning undefined would store the string "undefined" (Linux has no TMPDIR by default).
+      if (originalTmp === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = originalTmp;
       await rm(dir, { recursive: true, force: true });
     });
 
