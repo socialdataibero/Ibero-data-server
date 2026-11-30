@@ -135,6 +135,10 @@ export class OrganizationsService {
   async addMember(organizationId: string, dto: AddMemberDto) {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${organizationId} FOR UPDATE`;
+      const user = await tx.user.findUnique({ where: { id: dto.userId }, select: { id: true } });
+      if (!user) {
+        throw new NotFoundException({ code: 'user_not_found', message: 'User not found.' });
+      }
       if (dto.role !== OrgRole.ADMIN) await this.ensureAdminRemains(tx, organizationId, dto.userId);
       return tx.organizationMember.upsert({
         where: { userId_organizationId: { userId: dto.userId, organizationId } },

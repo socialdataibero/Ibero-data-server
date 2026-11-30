@@ -91,6 +91,10 @@ describe('OrganizationsService membership protections', () => {
     const members = Object.entries(roles).map(([userId, role]) => ({ userId, role, user: { id: userId, email: `${userId}@example.com`, fullName: userId } }));
     const tx = {
       $queryRaw: vi.fn(async () => []),
+      user: {
+        findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
+          members.find((member) => member.userId === where.id)?.user ?? null),
+      },
       organizationMember: {
         findUnique: vi.fn(async ({ where }: any) => members.find((m) => m.userId === where.userId_organizationId.userId)),
         count: vi.fn(async () => members.filter((m) => m.role === 'ADMIN').length),
@@ -112,6 +116,12 @@ describe('OrganizationsService membership protections', () => {
     await expect(service.removeMember('org', 'a')).resolves.toBeDefined();
     await expect(service.addMember('org', { userId: 'a', role: 'MEMBER' })).resolves.toBeDefined();
     await expect(service.removeMember('org', 'c')).resolves.toBeDefined();
+  });
+  it('returns 404 when the user to add does not exist', async () => {
+    const { service, tx } = setup({ admin: 'ADMIN' });
+    await expect(service.addMember('org', { userId: 'missing', role: 'MEMBER' }))
+      .rejects.toMatchObject({ status: 404, response: { code: 'user_not_found' } });
+    expect(tx.organizationMember.upsert).not.toHaveBeenCalled();
   });
   it('shows emails only to members and sysadmins', async () => {
     const { service } = setup({ a: 'ADMIN' });
