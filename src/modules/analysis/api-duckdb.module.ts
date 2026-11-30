@@ -5,7 +5,9 @@ import {
   duckDbOptions,
   duckDbSettings,
 } from '../../worker/duckdb-settings.js';
-import { ANALYSIS_DUCKDB_OPTIONS } from './analysis.service.js';
+import { ANALYSIS_DUCKDB_OPTIONS, ANALYSIS_QUERY_GATE } from './analysis.service.js';
+import { QueryGate } from './query-gate.js';
+import { queryGateLimits } from './query-gate-limits.js';
 
 /**
  * DuckDB settings of the API process (`API_DUCKDB_MEMORY_LIMIT`, `API_DUCKDB_THREADS`,
@@ -28,7 +30,17 @@ import { ANALYSIS_DUCKDB_OPTIONS } from './analysis.service.js';
         return duckDbOptions(settings);
       },
     },
+    {
+      provide: ANALYSIS_QUERY_GATE,
+      useFactory: () => {
+        const limits = queryGateLimits(process.env);
+        new Logger('ApiDuckDb').log(
+          `Query gate: ${limits.maxConcurrent} at once, wait up to ${limits.queueTimeoutMs} ms, stop after ${limits.queryTimeoutMs} ms`,
+        );
+        return new QueryGate(limits);
+      },
+    },
   ],
-  exports: [ANALYSIS_DUCKDB_OPTIONS],
+  exports: [ANALYSIS_DUCKDB_OPTIONS, ANALYSIS_QUERY_GATE],
 })
 export class ApiDuckDbModule {}

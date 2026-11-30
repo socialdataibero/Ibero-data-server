@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { AnalysisService } from './analysis.service.js';
+import { QueryGate } from './query-gate.js';
 import { stepsToInternal, type Step } from './recipe.js';
 
 async function writeFixtureParquet(path: string, columns: string, values: string): Promise<void> {
@@ -343,5 +344,37 @@ describe('AnalysisService: metadata in the Parquet footer (KV_METADATA)', () => 
       dest,
     );
     expect(await service.readKvMetadata(dest)).toEqual({});
+  });
+});
+
+describe('AnalysisService with a QueryGate (DuckDB real)', () => {
+  let dir: string;
+  let parquet: string;
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'ibero-gate-test-'));
+    parquet = join(dir, 'one.parquet');
+    const { DuckDBInstance } = await import('@duckdb/node-api');
+    const db = await DuckDBInstance.create(':memory:');
+    const c = await db.connect();
+    await c.run(`COPY (SELECT 1 AS a) TO '${parquet}'`);
+    c.closeSync();
+    db.closeSync();
+  });
+
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('stops a query that runs past the timeout with 408 query_timeout and frees its slot', async () => {
+    const gate = new QueryGate({ maxConcurrent: 1, queueTimeoutMs: 5_000, queryTimeoutMs: 300 });
+    const service = new AnalysisService(undefined, gate);
+    const started = Date.now();
+    await expect(
+      service.runQuery(parquet, 'SELECT sum(hash(x)) FROM range(100000000000) t(x)'),
+    ).rejects.toMatchObject({ response: { code: 'query_timeout' } });
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(gate.stats).toEqual({ running: 0, waiting: 0 });
+    expect((await service.runQuery(parquet, 'SELECT a FROM data')).rows).toEqual([{ a: 1 }]);
   });
 });

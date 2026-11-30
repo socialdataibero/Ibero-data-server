@@ -1,6 +1,8 @@
 import {
   BadRequestException,
+  HttpException,
   Inject,
+  RequestTimeoutException,
   Injectable,
   Logger,
   Optional,
@@ -12,6 +14,7 @@ import { rm } from 'node:fs/promises';
 import { finished, pipeline } from 'node:stream/promises';
 import { join } from 'node:path';
 import { describeDuckDbError } from './duckdb-error.js';
+import type { QueryGate } from './query-gate.js';
 import './duckdb-text.js';
 import { assertReadOnlySelect } from './sql-sanitizer.js';
 import { buildRecipeSql, quoteIdent, type Recipe } from './recipe.js';
@@ -51,12 +54,20 @@ function safeDuckDbError(
   err: unknown,
   paths: string[],
   code = 'query_execution_failed',
-): BadRequestException {
+): HttpException {
+  if (err instanceof HttpException) return err;
   let message = err instanceof Error ? err.message : 'Unknown DuckDB error.';
   for (const path of paths) {
     message = message.split(path).join('<file>');
   }
   logger.warn(`${code}: ${message}`);
+  if (/^INTERRUPT\b/i.test(message)) {
+    // QueryGate's timeout fired: the query was too heavy, not wrong.
+    return new RequestTimeoutException({
+      code: 'query_timeout',
+      message: 'The query took too long and was stopped. Try filtering the data or using fewer columns.',
+    });
+  }
   return new BadRequestException({ code, ...describeDuckDbError(message) });
 }
 
@@ -67,12 +78,18 @@ function safeDuckDbError(
  */
 export const ANALYSIS_DUCKDB_OPTIONS = Symbol('ANALYSIS_DUCKDB_OPTIONS');
 
+/** Only the API provides it (ApiDuckDbModule): worker jobs are long by design and BullMQ caps them. */
+export const ANALYSIS_QUERY_GATE = Symbol('ANALYSIS_QUERY_GATE');
+
 @Injectable()
 export class AnalysisService {
   constructor(
     @Optional()
     @Inject(ANALYSIS_DUCKDB_OPTIONS)
     private readonly duckdbOptions?: Record<string, string>,
+    @Optional()
+    @Inject(ANALYSIS_QUERY_GATE)
+    private readonly gate?: QueryGate,
   ) {}
 
   /**
@@ -83,25 +100,40 @@ export class AnalysisService {
    */
   private async openInstance(): Promise<{
     instance: DuckDBInstance;
+    /** A connection that is interrupted after the gate's query timeout, if there is a gate. */
+    connect(): Promise<DuckDBConnection>;
     close(): Promise<void>;
   }> {
-    const base = this.duckdbOptions?.temp_directory;
-    if (!base) {
-      const instance = await DuckDBInstance.create(':memory:', this.duckdbOptions);
-      return { instance, close: () => Promise.resolve(instance.closeSync()) };
+    const release = this.gate ? await this.gate.acquire() : () => undefined;
+    const timers: NodeJS.Timeout[] = [];
+    let instance: DuckDBInstance;
+    let tempDirectory: string | null = null;
+    try {
+      const base = this.duckdbOptions?.temp_directory;
+      if (base) tempDirectory = join(base, randomUUID());
+      instance = await DuckDBInstance.create(':memory:', {
+        ...this.duckdbOptions,
+        ...(tempDirectory ? { temp_directory: tempDirectory } : {}),
+      });
+    } catch (err) {
+      release();
+      throw err;
     }
-    const tempDirectory = join(base, randomUUID());
-    const instance = await DuckDBInstance.create(':memory:', {
-      ...this.duckdbOptions,
-      temp_directory: tempDirectory,
-    });
     return {
       instance,
+      connect: async () => {
+        const connection = await instance.connect();
+        const timeoutMs = this.gate?.limits.queryTimeoutMs;
+        if (timeoutMs) timers.push(setTimeout(() => connection.interrupt(), timeoutMs));
+        return connection;
+      },
       close: async () => {
+        timers.forEach(clearTimeout);
         try {
           instance.closeSync();
+          if (tempDirectory) await rm(tempDirectory, { recursive: true, force: true });
         } finally {
-          await rm(tempDirectory, { recursive: true, force: true });
+          release();
         }
       },
     };
@@ -112,7 +144,7 @@ export class AnalysisService {
     fn: (connection: DuckDBConnection) => Promise<T>,
   ): Promise<T> {
     const duckdb = await this.openInstance();
-    const connection = await duckdb.instance.connect();
+    const connection = await duckdb.connect();
     try {
       for (const source of sources) {
         await connection.run(
@@ -182,7 +214,7 @@ export class AnalysisService {
   ): Promise<unknown[][][]> {
     if (queries.length === 0) return [];
     const duckdb = await this.openInstance();
-    const connection = await duckdb.instance.connect();
+    const connection = await duckdb.connect();
     try {
       await connection.run(
         `CREATE TEMP VIEW data AS SELECT * FROM read_parquet('${escapeSqlLiteral(parquetPath)}', file_row_number = true)${where ? ` WHERE ${where}` : ''}`,
@@ -210,7 +242,7 @@ export class AnalysisService {
     sql: string,
   ): AsyncGenerator<unknown[][]> {
     const duckdb = await this.openInstance();
-    const connection = await duckdb.instance.connect();
+    const connection = await duckdb.connect();
     try {
       await connection.run(
         `CREATE TEMP VIEW data AS SELECT * FROM read_parquet('${escapeSqlLiteral(parquetPath)}', file_row_number = true)`,
@@ -248,7 +280,7 @@ export class AnalysisService {
     kvMetadata: Record<string, string> = {},
   ): Promise<void> {
     const duckdb = await this.openInstance();
-    const connection = await duckdb.instance.connect();
+    const connection = await duckdb.connect();
     const partPaths =
       parts.length > 1 ? parts.map((_, i) => `${destPath}.part${i}.parquet`) : [];
     const kv = Object.entries(kvMetadata).map(
@@ -301,7 +333,7 @@ export class AnalysisService {
   ): Promise<void> {
     const partPaths = parts.map((_, i) => `${destPath}.part${i}.txt`);
     const duckdb = await this.openInstance();
-    const connection = await duckdb.instance.connect();
+    const connection = await duckdb.connect();
     try {
       for (const source of sources) {
         await connection.run(
@@ -435,7 +467,7 @@ export class AnalysisService {
       });
     }
     const duckdb = await this.openInstance();
-    const connection = await duckdb.instance.connect();
+    const connection = await duckdb.connect();
     try {
       const columnDefs = columns
         .map((c) => `${quoteIdent(c)} VARCHAR`)
