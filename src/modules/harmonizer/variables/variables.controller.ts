@@ -33,7 +33,8 @@ export class VariablesController {
   ) {}
 
   @Get('surveys/:surveyId/variables')
-  canonicalVariables(@Param('surveyId') surveyId: string) {
+  async canonicalVariables(@Param('surveyId') surveyId: string, @CurrentUser() user: AuthenticatedUser) {
+    await this.access.assertCanReadSurvey(user, surveyId);
     return this.variables.listCanonicalVariables(surveyId);
   }
 
@@ -60,10 +61,12 @@ export class VariablesController {
   }
 
   @Get('surveys/:surveyId/variables/:variableId/comparison')
-  variableComparison(
+  async variableComparison(
     @Param('surveyId') surveyId: string,
     @Param('variableId') variableId: string,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
+    await this.access.assertCanReadSurvey(user, surveyId);
     return this.variables.getVariableComparison(surveyId, variableId);
   }
 
@@ -112,7 +115,8 @@ export class VariablesController {
   }
 
   @Get('surveys/:surveyId/catalog.csv')
-  async catalog(@Param('surveyId') surveyId: string, @Res() res: Response) {
+  async catalog(@Param('surveyId') surveyId: string, @Res() res: Response, @CurrentUser() user: AuthenticatedUser) {
+    await this.access.assertCanReadSurvey(user, surveyId);
     sendExportFile(res, await this.variables.exportCatalog(surveyId));
   }
 }

@@ -32,12 +32,14 @@ export class SurveysController {
 
   @Get('surveys')
   listSurveys(
+    @CurrentUser() user: AuthenticatedUser,
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
   ) {
     return this.surveys.listSurveys({
       limit: limit !== undefined ? Number(limit) : undefined,
       offset: offset !== undefined ? Number(offset) : undefined,
+      where: this.access.readableWhere(user),
     });
   }
 
@@ -51,7 +53,8 @@ export class SurveysController {
   }
 
   @Get('surveys/:surveyId')
-  async survey(@Param('surveyId') surveyId: string) {
+  async survey(@Param('surveyId') surveyId: string, @CurrentUser() user: AuthenticatedUser) {
+    await this.access.assertCanReadSurvey(user, surveyId);
     return this.surveys.toSurveyDto(await this.lookup.getSurvey(surveyId));
   }
 

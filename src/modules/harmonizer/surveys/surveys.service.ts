@@ -36,8 +36,9 @@ export class SurveysService {
     const limit = clampLimit(params.limit);
     const offset = Math.max(params.offset ?? 0, 0);
     const [total, surveys] = await Promise.all([
-      this.prisma.harmonizerSurvey.count(),
+      this.prisma.harmonizerSurvey.count({ where: params.where }),
       this.prisma.harmonizerSurvey.findMany({
+        where: params.where,
         orderBy: { name: 'asc' },
         take: limit,
         skip: offset,

@@ -34,7 +34,8 @@ export class CodebooksController {
   ) {}
 
   @Get('surveys/:surveyId/codebooks')
-  codebooks(@Param('surveyId') surveyId: string) {
+  async codebooks(@Param('surveyId') surveyId: string, @CurrentUser() user: AuthenticatedUser) {
+    await this.access.assertCanReadSurvey(user, surveyId);
     return this.codebooksService.listCodebooks(surveyId);
   }
 
@@ -62,7 +63,8 @@ export class CodebooksController {
   }
 
   @Get('codebooks/:codebookId')
-  codebook(@Param('codebookId') codebookId: string) {
+  async codebook(@Param('codebookId') codebookId: string, @CurrentUser() user: AuthenticatedUser) {
+    await this.access.assertCanReadCodebook(user, codebookId);
     return this.codebooksService.getCodebook(codebookId);
   }
 

@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { OrgRole } from '@prisma/client';
+import { OrgRole, type Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AuthenticatedUser } from '../auth/jwt-payload.interface.js';
 
@@ -9,7 +9,10 @@ export const SURVEY_EDITOR_ROLES: OrgRole[] = [OrgRole.ADMIN, OrgRole.EDITOR];
 /**
  * Who may change a harmonizer survey and everything under it (SDI-91): the sysadmin, or an ADMIN/EDITOR of the
  * organization that owns it. Surveys created before ownership existed have no organization, so only the sysadmin
- * edits them. Reading stays open to any signed-in user.
+ * edits them.
+ *
+ * Reading (survey data, codebooks, mappings, harmonized views and downloads) is limited to the sysadmin and members of
+ * the owning organization; surveys without organization stay readable by any signed-in user, as before ownership.
  */
 @Injectable()
 export class SurveyAccessService {
@@ -68,6 +71,42 @@ export class SurveyAccessService {
     await this.assertCanEditSurvey(user, codebook.surveyId);
   }
 
+  /** Prisma filter for the surveys this user may read. */
+  readableWhere(user: AuthenticatedUser): Prisma.HarmonizerSurveyWhereInput {
+    if (user.isSysadmin) return {};
+    return { OR: [{ organizationId: null }, { organization: { members: { some: { userId: user.id } } } }] };
+  }
+
+  async assertCanReadSurvey(user: AuthenticatedUser, surveyId: string): Promise<void> {
+    const readable = await this.prisma.harmonizerSurvey.count({
+      where: { AND: [{ id: surveyId }, this.readableWhere(user)] },
+    });
+    // 404, not 403: a survey of another organization must not reveal that it exists.
+    if (readable === 0) throw surveyNotFound();
+  }
+
+  async assertCanReadDataset(user: AuthenticatedUser, datasetId: string): Promise<void> {
+    const dataset = await this.prisma.harmonizerDataset.findUnique({
+      where: { id: datasetId },
+      select: { surveyId: true },
+    });
+    if (!dataset) {
+      throw new NotFoundException({ code: 'harmonizer_dataset_not_found', message: 'Dataset not found.' });
+    }
+    await this.assertCanReadSurvey(user, dataset.surveyId);
+  }
+
+  async assertCanReadCodebook(user: AuthenticatedUser, codebookId: string): Promise<void> {
+    const codebook = await this.prisma.harmonizerCodebook.findUnique({
+      where: { id: codebookId },
+      select: { surveyId: true },
+    });
+    if (!codebook) {
+      throw new NotFoundException({ code: 'codebook_not_found', message: 'Codebook not found.' });
+    }
+    await this.assertCanReadSurvey(user, codebook.surveyId);
+  }
+
   private async isEditorOf(userId: string, organizationId: string): Promise<boolean> {
     const membership = await this.prisma.organizationMember.findUnique({
       where: { userId_organizationId: { userId, organizationId } },
@@ -75,4 +114,8 @@ export class SurveyAccessService {
     });
     return membership !== null && SURVEY_EDITOR_ROLES.includes(membership.role);
   }
+}
+
+function surveyNotFound(): NotFoundException {
+  return new NotFoundException({ code: 'survey_not_found', message: 'Survey not found.' });
 }

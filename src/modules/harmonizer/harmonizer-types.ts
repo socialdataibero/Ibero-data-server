@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import type { CodebookVariableInfo } from './codebook.js';
 import type { ColumnValues, ValueType } from './harmonized-view.js';
 import type {
@@ -32,6 +33,8 @@ export interface SurveySummary {
 export interface ListSurveysParams {
   limit?: number;
   offset?: number;
+  /** Limits the list to the surveys the caller may read (SurveyAccessService.readableWhere). */
+  where?: Prisma.HarmonizerSurveyWhereInput;
 }
 
 export interface DatasetInfo {

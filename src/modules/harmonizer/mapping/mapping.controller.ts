@@ -16,12 +16,14 @@ export class MappingController {
   ) {}
 
   @Get('datasets/:datasetId/mapping')
-  mapping(@Param('datasetId') datasetId: string) {
+  async mapping(@Param('datasetId') datasetId: string, @CurrentUser() user: AuthenticatedUser) {
+    await this.access.assertCanReadDataset(user, datasetId);
     return this.mappingService.getMapping(datasetId);
   }
 
   @Get('datasets/:datasetId/mapping/saved')
-  savedMapping(@Param('datasetId') datasetId: string) {
+  async savedMapping(@Param('datasetId') datasetId: string, @CurrentUser() user: AuthenticatedUser) {
+    await this.access.assertCanReadDataset(user, datasetId);
     return this.mappingService.getSavedMapping(datasetId);
   }
 
