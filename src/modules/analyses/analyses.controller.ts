@@ -1,8 +1,8 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import { OrgRole } from '@prisma/client';
 import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard.js';
 import { OrgRolesGuard } from '../../shared/guards/org-roles.guard.js';
-import { DatasetAccessGuard } from '../../shared/guards/dataset-access.guard.js';
+import { DatasetAccessGuard, type DatasetRequest } from '../../shared/guards/dataset-access.guard.js';
 import { OrgRoles } from '../../shared/decorators/org-roles.decorator.js';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/jwt-payload.interface.js';
@@ -28,18 +28,26 @@ export class AnalysesController {
   }
 
   @Get()
-  findAll(@Param('datasetId') datasetId: string) {
-    return this.analysesService.findAll(datasetId);
+  findAll(@Param('datasetId') datasetId: string, @Req() req: DatasetRequest) {
+    return this.analysesService.findAll(datasetId, req.datasetMember === true);
   }
 
   @Get(':analysisId')
-  findOne(@Param('datasetId') datasetId: string, @Param('analysisId') analysisId: string) {
-    return this.analysesService.findOne(datasetId, analysisId);
+  findOne(
+    @Param('datasetId') datasetId: string,
+    @Param('analysisId') analysisId: string,
+    @Req() req: DatasetRequest,
+  ) {
+    return this.analysesService.findOne(datasetId, analysisId, req.datasetMember === true);
   }
 
   @Get(':analysisId/data')
-  getData(@Param('datasetId') datasetId: string, @Param('analysisId') analysisId: string) {
-    return this.analysesService.getData(datasetId, analysisId);
+  getData(
+    @Param('datasetId') datasetId: string,
+    @Param('analysisId') analysisId: string,
+    @Req() req: DatasetRequest,
+  ) {
+    return this.analysesService.getData(datasetId, analysisId, req.datasetMember === true);
   }
 
   @Post('preview')

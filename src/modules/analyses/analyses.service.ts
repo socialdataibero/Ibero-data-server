@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import type { Analysis, Resource } from '@prisma/client';
+import { DatasetVisibility } from '@prisma/client';
 import { looksLikeParquet } from '../datasets/resources.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { LocalStorageService } from '../storage/local-storage.service.js';
@@ -481,20 +482,25 @@ export class AnalysesService {
     return this.writeAndPersist(analysisId, resource, recipe, joinSources);
   }
 
-  findAll(datasetId: string) {
-    return this.prisma.analysis.findMany({ where: { datasetId }, orderBy: { createdAt: 'desc' } });
+  /** includePrivate is false for readers outside the organization (SDI-89). */
+  findAll(datasetId: string, includePrivate = true) {
+    const where = includePrivate ? { datasetId } : { datasetId, visibility: DatasetVisibility.PUBLIC };
+    return this.prisma.analysis.findMany({ where, orderBy: { createdAt: 'desc' } });
   }
 
-  async findOne(datasetId: string, analysisId: string) {
-    const analysis = await this.prisma.analysis.findFirst({ where: { id: analysisId, datasetId } });
+  async findOne(datasetId: string, analysisId: string, includePrivate = true) {
+    const where = includePrivate
+      ? { id: analysisId, datasetId }
+      : { id: analysisId, datasetId, visibility: DatasetVisibility.PUBLIC };
+    const analysis = await this.prisma.analysis.findFirst({ where });
     if (!analysis) {
       throw new NotFoundException({ code: 'analysis_not_found', message: 'Analysis not found.' });
     }
     return analysis;
   }
 
-  async getData(datasetId: string, analysisId: string) {
-    const analysis = await this.findOne(datasetId, analysisId);
+  async getData(datasetId: string, analysisId: string, includePrivate = true) {
+    const analysis = await this.findOne(datasetId, analysisId, includePrivate);
     if (analysis.status !== 'DONE' || !analysis.resultStorageKey) {
       throw new BadRequestException({
         code: 'analysis_result_not_ready',

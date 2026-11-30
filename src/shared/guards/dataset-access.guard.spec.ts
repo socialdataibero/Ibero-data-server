@@ -72,3 +72,17 @@ describe('DatasetAccessGuard (SDI-87)', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 });
+
+describe('DatasetAccessGuard marks organization members (SDI-89)', () => {
+  it.each([
+    ['a member of its organization', memberOfA, true],
+    ['the sysadmin', sysadmin, true],
+    ['a member of another organization', memberOfB, false],
+    ['a request without user', undefined, false],
+  ])('sets datasetMember for %s on a PUBLIC dataset', async (_who, user, expected) => {
+    const request: any = { params: { organizationId: 'org-a', datasetId: 'public-a' }, user };
+    const ctx = { switchToHttp: () => ({ getRequest: () => request }) } as unknown as ExecutionContext;
+    await expect(makeGuard().canActivate(ctx)).resolves.toBe(true);
+    expect(request.datasetMember).toBe(expected);
+  });
+});

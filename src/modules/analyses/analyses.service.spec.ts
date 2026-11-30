@@ -276,3 +276,31 @@ describe('AnalysesService.remove', () => {
     expect(analysesById.has('an-1')).toBe(true);
   });
 });
+
+describe('AnalysesService: private analyses of a public dataset (SDI-89)', () => {
+  function service(
+    findMany = vi.fn(async (_args: { where: unknown }) => [] as unknown[]),
+    findFirst = vi.fn(async (_args: { where: unknown }) => null as unknown),
+  ) {
+    const prisma = { analysis: { findMany, findFirst } };
+    return { svc: new AnalysesService(prisma as any, {} as any, {} as any), findMany, findFirst };
+  }
+
+  it('lists only PUBLIC analyses for outsiders', async () => {
+    const { svc, findMany } = service();
+    await svc.findAll('ds-1', false);
+    expect(findMany.mock.calls[0][0].where).toEqual({ datasetId: 'ds-1', visibility: 'PUBLIC' });
+  });
+
+  it('lists every analysis for members', async () => {
+    const { svc, findMany } = service();
+    await svc.findAll('ds-1', true);
+    expect(findMany.mock.calls[0][0].where).toEqual({ datasetId: 'ds-1' });
+  });
+
+  it('returns 404 to outsiders asking for a PRIVATE analysis', async () => {
+    const { svc, findFirst } = service();
+    await expect(svc.findOne('ds-1', 'a-1', false)).rejects.toBeInstanceOf(NotFoundException);
+    expect(findFirst.mock.calls[0][0].where).toEqual({ id: 'a-1', datasetId: 'ds-1', visibility: 'PUBLIC' });
+  });
+});

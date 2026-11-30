@@ -25,18 +25,27 @@ export class DatasetAccessGuard implements CanActivate {
       select: { organizationId: true, visibility: true },
     });
     if (!dataset || dataset.organizationId !== organizationId) throw notFound();
-    if (dataset.visibility === DatasetVisibility.PUBLIC || user?.isSysadmin) return true;
-    if (!user) throw notFound();
+    // SDI-89: routes read this to hide PRIVATE analyses of a PUBLIC dataset from outsiders.
+    const isMember = user?.isSysadmin || (user ? await this.isMember(user.id, dataset.organizationId) : false);
+    request.datasetMember = isMember;
+    if (dataset.visibility === DatasetVisibility.PUBLIC || isMember) return true;
+    throw notFound();
+  }
 
+  private async isMember(userId: string, organizationId: string): Promise<boolean> {
     const membership = await this.prisma.organizationMember.findUnique({
-      where: { userId_organizationId: { userId: user.id, organizationId: dataset.organizationId } },
+      where: { userId_organizationId: { userId, organizationId } },
       select: { id: true },
     });
-    if (!membership) throw notFound();
-    return true;
+    return membership !== null;
   }
 }
 
 function notFound(): NotFoundException {
   return new NotFoundException({ code: 'dataset_not_found', message: 'Dataset not found.' });
+}
+
+/** Set by DatasetAccessGuard: true for the sysadmin and members of the dataset's organization. */
+export interface DatasetRequest {
+  datasetMember?: boolean;
 }
