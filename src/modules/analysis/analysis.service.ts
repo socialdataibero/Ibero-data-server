@@ -99,15 +99,27 @@ export class AnalysisService {
    * that folder.
    */
   private async openInstance(): Promise<{
-    instance: DuckDBInstance;
-    /** A connection that is interrupted after the gate's query timeout, if there is a gate. */
-    connect(): Promise<DuckDBConnection>;
+    connection: DuckDBConnection;
     close(): Promise<void>;
   }> {
     const release = this.gate ? await this.gate.acquire() : () => undefined;
-    const timers: NodeJS.Timeout[] = [];
-    let instance: DuckDBInstance;
+    let instance: DuckDBInstance | undefined;
+    let connection: DuckDBConnection | undefined;
+    let timer: NodeJS.Timeout | undefined;
     let tempDirectory: string | null = null;
+    const close = async () => {
+      clearTimeout(timer);
+      try {
+        connection?.closeSync();
+      } finally {
+        try {
+          instance?.closeSync();
+          if (tempDirectory) await rm(tempDirectory, { recursive: true, force: true });
+        } finally {
+          release();
+        }
+      }
+    };
     try {
       const base = this.duckdbOptions?.temp_directory;
       if (base) tempDirectory = join(base, randomUUID());
@@ -115,36 +127,22 @@ export class AnalysisService {
         ...this.duckdbOptions,
         ...(tempDirectory ? { temp_directory: tempDirectory } : {}),
       });
+      const opened = await instance.connect();
+      connection = opened;
+      const timeoutMs = this.gate?.limits.queryTimeoutMs;
+      if (timeoutMs) timer = setTimeout(() => opened.interrupt(), timeoutMs);
+      return { connection, close };
     } catch (err) {
-      release();
+      await close();
       throw err;
     }
-    return {
-      instance,
-      connect: async () => {
-        const connection = await instance.connect();
-        const timeoutMs = this.gate?.limits.queryTimeoutMs;
-        if (timeoutMs) timers.push(setTimeout(() => connection.interrupt(), timeoutMs));
-        return connection;
-      },
-      close: async () => {
-        timers.forEach(clearTimeout);
-        try {
-          instance.closeSync();
-          if (tempDirectory) await rm(tempDirectory, { recursive: true, force: true });
-        } finally {
-          release();
-        }
-      },
-    };
   }
 
   private async withViews<T>(
     sources: NamedSource[],
     fn: (connection: DuckDBConnection) => Promise<T>,
   ): Promise<T> {
-    const duckdb = await this.openInstance();
-    const connection = await duckdb.connect();
+    const { connection, close } = await this.openInstance();
     try {
       for (const source of sources) {
         await connection.run(
@@ -153,8 +151,7 @@ export class AnalysisService {
       }
       return await fn(connection);
     } finally {
-      connection.closeSync();
-      await duckdb.close();
+      await close();
     }
   }
 
@@ -213,8 +210,7 @@ export class AnalysisService {
     where: string | null = null,
   ): Promise<unknown[][][]> {
     if (queries.length === 0) return [];
-    const duckdb = await this.openInstance();
-    const connection = await duckdb.connect();
+    const { connection, close } = await this.openInstance();
     try {
       await connection.run(
         `CREATE TEMP VIEW data AS SELECT * FROM read_parquet('${escapeSqlLiteral(parquetPath)}', file_row_number = true)${where ? ` WHERE ${where}` : ''}`,
@@ -227,8 +223,7 @@ export class AnalysisService {
     } catch (err) {
       throw safeDuckDbError(err, [parquetPath], 'parquet_read_failed');
     } finally {
-      connection.closeSync();
-      await duckdb.close();
+      await close();
     }
   }
 
@@ -241,8 +236,7 @@ export class AnalysisService {
     parquetPath: string,
     sql: string,
   ): AsyncGenerator<unknown[][]> {
-    const duckdb = await this.openInstance();
-    const connection = await duckdb.connect();
+    const { connection, close } = await this.openInstance();
     try {
       await connection.run(
         `CREATE TEMP VIEW data AS SELECT * FROM read_parquet('${escapeSqlLiteral(parquetPath)}', file_row_number = true)`,
@@ -254,8 +248,7 @@ export class AnalysisService {
     } catch (err) {
       throw safeDuckDbError(err, [parquetPath], 'parquet_read_failed');
     } finally {
-      connection.closeSync();
-      await duckdb.close();
+      await close();
     }
   }
 
@@ -279,8 +272,7 @@ export class AnalysisService {
     destPath: string,
     kvMetadata: Record<string, string> = {},
   ): Promise<void> {
-    const duckdb = await this.openInstance();
-    const connection = await duckdb.connect();
+    const { connection, close } = await this.openInstance();
     const partPaths =
       parts.length > 1 ? parts.map((_, i) => `${destPath}.part${i}.parquet`) : [];
     const kv = Object.entries(kvMetadata).map(
@@ -312,8 +304,7 @@ export class AnalysisService {
         'parquet_write_failed',
       );
     } finally {
-      connection.closeSync();
-      await duckdb.close();
+      await close();
       await Promise.all(partPaths.map((p) => rm(p, { force: true })));
     }
   }
@@ -332,8 +323,7 @@ export class AnalysisService {
     prefix: string,
   ): Promise<void> {
     const partPaths = parts.map((_, i) => `${destPath}.part${i}.txt`);
-    const duckdb = await this.openInstance();
-    const connection = await duckdb.connect();
+    const { connection, close } = await this.openInstance();
     try {
       for (const source of sources) {
         await connection.run(
@@ -353,8 +343,7 @@ export class AnalysisService {
         'csv_write_failed',
       );
     } finally {
-      connection.closeSync();
-      await duckdb.close();
+      await close();
     }
     const out = createWriteStream(destPath);
     const done = finished(out);
@@ -466,8 +455,7 @@ export class AnalysisService {
         message: 'Cannot write a Parquet file without columns.',
       });
     }
-    const duckdb = await this.openInstance();
-    const connection = await duckdb.connect();
+    const { connection, close } = await this.openInstance();
     try {
       const columnDefs = columns
         .map((c) => `${quoteIdent(c)} VARCHAR`)
@@ -500,8 +488,7 @@ export class AnalysisService {
     } catch (err) {
       throw safeDuckDbError(err, [destPath], 'parquet_write_failed');
     } finally {
-      connection.closeSync();
-      await duckdb.close();
+      await close();
     }
   }
 

@@ -366,6 +366,20 @@ describe('AnalysisService with a QueryGate (DuckDB real)', () => {
     await rm(dir, { recursive: true, force: true });
   });
 
+  it('releases the slot when opening a DuckDB connection fails', async () => {
+    const gate = new QueryGate({ maxConcurrent: 1, queueTimeoutMs: 100, queryTimeoutMs: 5_000 });
+    const service = new AnalysisService(undefined, gate);
+    const connect = vi.spyOn(DuckDBInstance.prototype, 'connect')
+      .mockRejectedValueOnce(new Error('Connection initialization failed'));
+    try {
+      await expect(service.runQuery(parquet, 'SELECT a FROM data')).rejects.toThrow();
+      expect(gate.stats).toEqual({ running: 0, waiting: 0 });
+      expect((await service.runQuery(parquet, 'SELECT a FROM data')).rows).toEqual([{ a: 1 }]);
+    } finally {
+      connect.mockRestore();
+    }
+  });
+
   it('stops a query that runs past the timeout with 408 query_timeout and frees its slot', async () => {
     const gate = new QueryGate({ maxConcurrent: 1, queueTimeoutMs: 5_000, queryTimeoutMs: 300 });
     const service = new AnalysisService(undefined, gate);
