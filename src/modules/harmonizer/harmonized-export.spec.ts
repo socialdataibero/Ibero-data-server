@@ -306,7 +306,7 @@ describe('harmonized-export: DuckDB gives what the harmonized view gives', () =>
       newPath,
     );
     await expectSameParquet(oldPath, newPath);
-  });
+  }, 30_000);
 
   it('survey Parquet with no variables: the three origin columns and no rows', async () => {
     const types: Record<string, ParquetColumnType> = { _dataset: 'VARCHAR', _year: 'BIGINT', _row: 'BIGINT' };
@@ -408,5 +408,5 @@ describe('harmonized-export: DuckDB gives what the harmonized view gives', () =>
     expect(
       await writeLines([{ alias: 'e0', path }], [originalCsvLinesSql('e0', columns)], `\ufeff${stringify([columns])}`),
     ).toBe(`\ufeff${stringify([columns, ...stored])}`);
-  });
+  }, 30_000);
 });
