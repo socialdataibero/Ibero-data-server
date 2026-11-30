@@ -89,6 +89,8 @@ npm run start:worker
 | `SEED_ADMIN_NAME` | No | `Admin Ibero` | Sysadmin display name. |
 | `REDIS_URL` | No | `redis://localhost:6380` | Redis for the background jobs (`redis://` or `rediss://`). |
 | `WORKER_CONCURRENCY` | No | `1` | Jobs a worker process runs at once. |
+| `SMALL_IMPORT_QUEUE_ENABLED` | No | `false` | API opt-in to route plain CSV uploads up to 1 MiB to a separate worker queue. |
+| `WORKER_QUEUE` | No | `default` | Use `small-imports` on the dedicated worker process. This worker requires `WORKER_CONCURRENCY=1`. |
 | `DUCKDB_MEMORY_LIMIT` | No | `4GB` | DuckDB memory limit in the worker, in any unit DuckDB accepts (`4GB`, `512MiB`). |
 | `DUCKDB_THREADS` | No | `4` | DuckDB threads in the worker. |
 | `DUCKDB_TEMP_DIR` | No | empty (`<OS temp>/ibero-duckdb`) | Where DuckDB in the worker spills to disk when a job does not fit in memory. Created if missing. |
@@ -154,7 +156,8 @@ CORS is open to every origin. The `Content-Disposition` header is exposed so the
 
 Heavy work runs outside the API, in a worker process (`src/worker.ts`), so a job that runs out of memory cannot take the API down. The API adds jobs to a queue in Redis with BullMQ, and the worker takes them from there.
 
-- There is one queue, `ibero-jobs`, for every kind of job. A worker runs `WORKER_CONCURRENCY` jobs at once (1 by default), whatever their kind, so it never runs two heavy DuckDB jobs at the same time unless told to.
+- The default queue is `ibero-jobs`. Its worker runs `WORKER_CONCURRENCY` jobs at once (1 by default).
+- To give short uploads their own worker, deploy the migration and updated API first. Start a second worker with `WORKER_QUEUE=small-imports`, concurrency 1, the same Redis and storage, and its own memory budget. Then set `SMALL_IMPORT_QUEUE_ENABLED=true` on the API. Finished, uncompressed CSV uploads of at most 1 MiB go to `ibero-small-imports`; larger CSVs, compressed uploads, DBFs and diagnostics use the default queue. Retries use the queue recorded when the upload finished. To turn off routing, disable the API flag first and let the small queue drain before stopping its worker or running older API code. Account for the simultaneous CPU and memory use of both workers.
 - Jobs and their payloads are typed in `src/modules/jobs/job-types.ts`. The API adds them with `JobsService` (`src/modules/jobs/`); each name has a handler in `src/worker/job-handlers.ts`, and a name without a handler does not compile.
 - Each job runs once (`attempts: 1`): a job that fails because of its input would fail again. A job with no handler fails without retrying. If the worker dies while running a job, BullMQ hands the job to a worker again once.
 - Completed jobs are kept 7 days and failed jobs 30 days (at most 1,000 of each), so their status can still be read; then Redis removes them.

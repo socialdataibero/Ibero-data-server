@@ -6,11 +6,11 @@ import {
 } from '@nestjs/common';
 import { UnrecoverableError, Worker, type Job } from 'bullmq';
 import {
-  JOBS_QUEUE,
   redisConnection,
   redisUrl,
   safeRedisUrl,
   workerConcurrency,
+  workerQueue,
 } from '../modules/jobs/jobs.config.js';
 import type { JobName } from '../modules/jobs/job-types.js';
 import { redisErrorLogger } from '../modules/jobs/redis-error-log.js';
@@ -32,11 +32,12 @@ export class WorkerService
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
+    const queue = workerQueue();
     // A bad DUCKDB_* value stops the worker now instead of failing every job.
     const applied = await checkDuckDbSettings(this.duckdb.settings);
     const concurrency = workerConcurrency();
 
-    this.worker = new Worker(JOBS_QUEUE, (job) => this.run(job), {
+    this.worker = new Worker(queue, (job) => this.run(job), {
       connection: redisConnection(),
       concurrency,
     });
@@ -56,7 +57,7 @@ export class WorkerService
     await this.worker.waitUntilReady();
 
     this.logger.log(
-      `Worker ${process.pid} listening on "${JOBS_QUEUE}", concurrency ${concurrency}. DuckDB ${applied.version}: memory_limit ${applied.memoryLimit}, threads ${applied.threads}, temp_directory ${applied.tempDirectory}`,
+      `Worker ${process.pid} listening on "${queue}", concurrency ${concurrency}. DuckDB ${applied.version}: memory_limit ${applied.memoryLimit}, threads ${applied.threads}, temp_directory ${applied.tempDirectory}`,
     );
   }
 

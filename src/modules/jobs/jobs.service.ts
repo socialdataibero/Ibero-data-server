@@ -1,6 +1,6 @@
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { Queue, type JobsOptions } from 'bullmq';
-import { JOBS_QUEUE, redisConnection } from './jobs.config.js';
+import { JOBS_QUEUE, SMALL_IMPORTS_QUEUE, redisConnection } from './jobs.config.js';
 import type { JobData, JobName, JobResult } from './job-types.js';
 import { redisErrorLogger } from './redis-error-log.js';
 
@@ -41,14 +41,25 @@ const DEFAULT_JOB_OPTIONS: JobsOptions = {
 @Injectable()
 export class JobsService implements OnModuleDestroy {
   private readonly logger = new Logger(JobsService.name);
-  private readonly queue = new Queue(JOBS_QUEUE, {
-    connection: redisConnection(),
-    defaultJobOptions: DEFAULT_JOB_OPTIONS,
-  });
+  private readonly queue = this.connect(JOBS_QUEUE);
+  private smallQueue?: Queue;
 
-  constructor() {
+  private connect(queueName: string): Queue {
+    const queue = new Queue(queueName, {
+      connection: redisConnection(),
+      defaultJobOptions: DEFAULT_JOB_OPTIONS,
+    });
     // Without a listener, an 'error' event (Redis down) would crash the process.
-    this.queue.on('error', redisErrorLogger(this.logger, 'Redis queue error'));
+    queue.on(
+      'error',
+      redisErrorLogger(this.logger, `Redis queue "${queueName}" error`),
+    );
+    return queue;
+  }
+
+  private queueFor(smallQueue: boolean): Queue {
+    if (!smallQueue) return this.queue;
+    return (this.smallQueue ??= this.connect(SMALL_IMPORTS_QUEUE));
   }
 
   async add<N extends JobName>(
@@ -56,14 +67,28 @@ export class JobsService implements OnModuleDestroy {
     data: JobData<N>,
     opts: JobsOptions = {},
   ): Promise<string> {
-    const job = await this.queue.add(name, data, opts);
+    return this.addTo(this.queue, name, data, opts);
+  }
+
+  async addImport({ id, smallQueue }: { id: string; smallQueue: boolean }): Promise<string> {
+    const queue = this.queueFor(smallQueue);
+    return this.addTo(queue, 'harmonizerImport', { importId: id }, { jobId: id });
+  }
+
+  private async addTo<N extends JobName>(
+    queue: Queue,
+    name: N,
+    data: JobData<N>,
+    opts: JobsOptions,
+  ): Promise<string> {
+    const job = await queue.add(name, data, opts);
     if (!job.id)
       throw new Error(`The queue did not return an id for job "${name}".`);
     return job.id;
   }
 
-  async status(id: string): Promise<JobStatus | null> {
-    const job = await this.queue.getJob(id);
+  async status(id: string, smallQueue = false): Promise<JobStatus | null> {
+    const job = await this.queueFor(smallQueue).getJob(id);
     if (!job) return null;
     return {
       id,
@@ -79,8 +104,8 @@ export class JobsService implements OnModuleDestroy {
   }
 
   /** Removes a job that is not running, so it can be added again with the same id. */
-  async remove(id: string): Promise<void> {
-    await this.queue.remove(id);
+  async remove(id: string, smallQueue = false): Promise<void> {
+    await this.queueFor(smallQueue).remove(id);
   }
 
   /** Worker processes connected to the queue right now. */
@@ -89,6 +114,6 @@ export class JobsService implements OnModuleDestroy {
   }
 
   async onModuleDestroy(): Promise<void> {
-    await this.queue.close();
+    await Promise.all([this.queue.close(), this.smallQueue?.close()]);
   }
 }

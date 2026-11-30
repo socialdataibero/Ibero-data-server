@@ -13,6 +13,7 @@ import { validate } from 'class-validator';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { routeSmallImport } from '../../jobs/jobs.config.js';
 import { JobsService } from '../../jobs/jobs.service.js';
 import type { AuthenticatedUser } from '../../auth/jwt-payload.interface.js';
 import { SurveyAccessService } from '../survey-access.service.js';
@@ -325,12 +326,24 @@ export class HarmonizerUploadsService implements OnModuleInit, OnModuleDestroy {
 
   /** The whole file arrived: queue it for the worker. */
   private async finish(id: string): Promise<void> {
-    await this.prisma.harmonizerImport.update({
-      where: { id },
-      data: { status: 'PENDING', uploadedAt: new Date() },
+    const source = await this.prisma.harmonizerImport.findUnique({
+      where: { id, status: 'UPLOADING' },
+      select: { fileSize: true, format: true },
     });
+    if (!source) return;
+    // Set the lane just once. BullMQ deduplicates job IDs within each queue.
+    const [upload] = await this.prisma.harmonizerImport.updateManyAndReturn({
+      where: { id, status: 'UPLOADING' },
+      data: {
+        status: 'PENDING',
+        uploadedAt: new Date(),
+        smallQueue: routeSmallImport(source.fileSize, source.format),
+      },
+      select: { id: true, smallQueue: true },
+    });
+    if (!upload) return;
     try {
-      await this.jobs.add('harmonizerImport', { importId: id }, { jobId: id });
+      await this.jobs.addImport(upload);
     } catch (err) {
       // The upload is safe on disk; `requeueLostImports` adds the job when Redis is back.
       this.logger.warn(
@@ -352,14 +365,15 @@ export class HarmonizerUploadsService implements OnModuleInit, OnModuleDestroy {
           { startedAt: { lt: new Date(Date.now() - STALE_MS) } },
         ],
       },
-      select: { id: true },
+      select: { id: true, smallQueue: true },
     });
-    for (const { id } of stale) {
-      const status = await this.jobs.status(id);
+    for (const upload of stale) {
+      const { id, smallQueue } = upload;
+      const status = await this.jobs.status(id, smallQueue);
       if (status && !['completed', 'failed', 'unknown'].includes(status.state))
         continue;
-      if (status) await this.jobs.remove(id);
-      await this.jobs.add('harmonizerImport', { importId: id }, { jobId: id });
+      if (status) await this.jobs.remove(id, smallQueue);
+      await this.jobs.addImport(upload);
       this.logger.warn(
         `Re-queued import ${id} (job ${status?.state ?? 'missing'}).`,
       );

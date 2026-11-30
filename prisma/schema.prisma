@@ -448,6 +448,8 @@ model HarmonizerImport {
   rowsRead       Int                    @default(0)
   /// Times the worker started it. A file that keeps stopping the worker fails after a few.
   attempts       Int                    @default(0)
+  /// Queue selected when the upload finishes. Retries keep that queue.
+  smallQueue     Boolean                @default(false)
   fileName       String
   fileSize       BigInt
   /// `csv`, `csv_gz` or `dbf`, from the file name.

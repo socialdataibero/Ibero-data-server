@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  JOBS_QUEUE,
   JobsConfigError,
+  SMALL_IMPORTS_QUEUE,
   redisConnection,
   redisUrl,
+  routeSmallImport,
   safeRedisUrl,
   workerConcurrency,
+  workerQueue,
 } from './jobs.config.js';
 
 describe('redisUrl', () => {
@@ -48,6 +52,27 @@ describe('workerConcurrency', () => {
         JobsConfigError,
       );
     }
+  });
+});
+
+describe('small import routing', () => {
+  const enabled = { SMALL_IMPORT_QUEUE_ENABLED: 'true' };
+
+  it('opts in only finished, bounded plain CSV uploads', () => {
+    expect(routeSmallImport(120n, 'csv', {})).toBe(false);
+    expect(routeSmallImport(0n, 'csv', enabled)).toBe(false);
+    expect(routeSmallImport(1024n ** 2n, 'csv', enabled)).toBe(true);
+    expect(routeSmallImport(1024n ** 2n + 1n, 'csv', enabled)).toBe(false);
+    expect(routeSmallImport(120n, 'csv_gz', enabled)).toBe(false);
+    expect(routeSmallImport(120n, 'dbf', enabled)).toBe(false);
+  });
+
+  it('keeps worker selection independent of the API flag', () => {
+    expect(workerQueue(enabled)).toBe(JOBS_QUEUE);
+    expect(workerQueue({ WORKER_QUEUE: 'small-imports' })).toBe(SMALL_IMPORTS_QUEUE);
+    expect(() => workerQueue({ WORKER_QUEUE: 'small-imports', WORKER_CONCURRENCY: '2' }))
+      .toThrow(JobsConfigError);
+    expect(() => workerQueue({ WORKER_QUEUE: 'typo' })).toThrow(JobsConfigError);
   });
 });
 

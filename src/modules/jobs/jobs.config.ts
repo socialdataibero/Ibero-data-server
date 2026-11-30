@@ -8,12 +8,42 @@ export const DEFAULT_REDIS_URL = 'redis://localhost:6380';
 export const DEFAULT_WORKER_CONCURRENCY = 1;
 
 /**
- * One queue for every background job, so `WORKER_CONCURRENCY` bounds how many heavy DuckDB
+ * Default queue for background jobs, so `WORKER_CONCURRENCY` bounds how many heavy DuckDB
  * jobs run at once in a worker process, whatever their kind.
  */
 export const JOBS_QUEUE = 'ibero-jobs';
+export const SMALL_IMPORTS_QUEUE = 'ibero-small-imports';
+const SMALL_IMPORT_MAX_BYTES = 1024n ** 2n;
 
 export class JobsConfigError extends Error {}
+
+/** Only finished plain CSV uploads qualify. Compressed size does not bound import size. */
+export function routeSmallImport(
+  fileSize: bigint,
+  format: string,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return (
+    env.SMALL_IMPORT_QUEUE_ENABLED === 'true' &&
+    format === 'csv' &&
+    fileSize > 0n &&
+    fileSize <= SMALL_IMPORT_MAX_BYTES
+  );
+}
+
+export function workerQueue(env: NodeJS.ProcessEnv = process.env): string {
+  const queue = env.WORKER_QUEUE?.trim();
+  if (!queue || queue === 'default') return JOBS_QUEUE;
+  if (queue === 'small-imports') {
+    if (workerConcurrency(env) !== 1) {
+      throw new JobsConfigError(
+        'The small-imports worker requires WORKER_CONCURRENCY=1.',
+      );
+    }
+    return SMALL_IMPORTS_QUEUE;
+  }
+  throw new JobsConfigError('WORKER_QUEUE must be "default" or "small-imports".');
+}
 
 export function redisUrl(env: NodeJS.ProcessEnv = process.env): string {
   const raw = env.REDIS_URL?.trim();
