@@ -9,6 +9,8 @@ export interface QueryGateLimits {
   queryTimeoutMs: number;
 }
 
+type QueueWaitObserver = (outcome: 'granted' | 'timed_out', waitMs: number) => void;
+
 /**
  * Keeps a few heavy users from taking the whole API down: each API query opens its own DuckDB
  * (up to `API_DUCKDB_MEMORY_LIMIT` and `API_DUCKDB_THREADS`), so without a cap N slow queries
@@ -18,22 +20,29 @@ export class QueryGate {
   private running = 0;
   private readonly waiting: Array<() => void> = [];
 
-  constructor(readonly limits: QueryGateLimits) {}
+  constructor(
+    readonly limits: QueryGateLimits,
+    private readonly observeWait?: QueueWaitObserver,
+  ) {}
 
   /** Waits for a slot and returns the function that frees it (call it exactly once). */
   async acquire(): Promise<() => void> {
     if (this.running < this.limits.maxConcurrent) {
       this.running++;
+      this.observeWait?.('granted', 0);
       return this.releaser();
     }
+    const queuedAt = this.observeWait ? performance.now() : 0;
     await new Promise<void>((resolve, reject) => {
       const grant = () => {
         clearTimeout(timer);
+        this.observeWait?.('granted', performance.now() - queuedAt);
         resolve();
       };
       const timer = setTimeout(() => {
         const index = this.waiting.indexOf(grant);
         if (index >= 0) this.waiting.splice(index, 1);
+        this.observeWait?.('timed_out', performance.now() - queuedAt);
         reject(
           new ServiceUnavailableException({
             code: 'server_busy',

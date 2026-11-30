@@ -37,7 +37,11 @@ import { queryGateLimits } from './query-gate-limits.js';
         new Logger('ApiDuckDb').log(
           `Query gate: ${limits.maxConcurrent} at once, wait up to ${limits.queueTimeoutMs} ms, stop after ${limits.queryTimeoutMs} ms`,
         );
-        return new QueryGate(limits);
+        if (process.env.API_DUCKDB_LOG_QUEUE_WAIT !== '1') return new QueryGate(limits);
+        const logger = new Logger('QueryGate');
+        return new QueryGate(limits, (outcome, waitMs) => {
+          logger.log(`query_gate_wait ${outcome} ${waitMs.toFixed(3)}`);
+        });
       },
     },
   ],

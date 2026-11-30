@@ -36,4 +36,28 @@ describe('QueryGate', () => {
     expect(queryGateLimits({ API_DUCKDB_MAX_CONCURRENT: '3' }).maxConcurrent).toBe(3);
     expect(() => queryGateLimits({ API_DUCKDB_QUERY_TIMEOUT_MS: '0' })).toThrow();
   });
+
+  it('observes immediate grants and both outcomes of a queued acquisition', async () => {
+    vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
+    try {
+      const observeWait = vi.fn();
+      const gate = new QueryGate({ maxConcurrent: 1, queueTimeoutMs: 20, queryTimeoutMs: 1_000 }, observeWait);
+      const first = await gate.acquire();
+      const next = gate.acquire();
+      vi.advanceTimersByTime(10);
+      first();
+      const release = await next;
+      const timeout = expect(gate.acquire()).rejects.toBeInstanceOf(ServiceUnavailableException);
+      vi.advanceTimersByTime(20);
+      await timeout;
+      release();
+      expect(observeWait.mock.calls).toEqual([
+        ['granted', 0],
+        ['granted', 10],
+        ['timed_out', 20],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
