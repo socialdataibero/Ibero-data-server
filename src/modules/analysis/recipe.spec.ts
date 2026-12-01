@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { buildRecipeSql, stepsToInternal, type Step } from './recipe.js';
+import { assertSingleGroupBy, buildRecipeSql, stepsToInternal, type Step } from './recipe.js';
 
 describe('recipe: validación de campos obligatorios por paso', () => {
   it('paso "sort" sin columna: mensaje claro, no llega a generar SQL', () => {
@@ -62,6 +62,18 @@ describe('recipe: join / merge entre recursos', () => {
   });
 
   describe('buildRecipeSql', () => {
+    it('IS NULL / IS NOT NULL filters take no value and no parameter (SDI-140)', () => {
+      const recipe = stepsToInternal([
+        { op: 'filter', params: { column: 'EDAD', operator: 'IS NOT NULL' } },
+        { op: 'filter', params: { column: 'HLI', operator: 'IS NULL' } },
+        { op: 'filter', params: { column: 'ENT', operator: '=', value: '01' } },
+      ]);
+      const { sql, params } = buildRecipeSql(recipe, null);
+      expect(sql).toContain('"EDAD" IS NOT NULL AND "HLI" IS NULL AND "ENT" = $1');
+      expect(params).toEqual(['01']);
+    });
+
+
     it('genera un INNER JOIN contra data con columnas entrecomilladas', () => {
       const recipe = stepsToInternal([
         { op: 'join', params: { resourceId: 'r2', alias: 'expansion', type: 'inner', onLeft: 'folio', onRight: 'folio' } },
@@ -242,6 +254,18 @@ describe('recipe: joins skip repeated columns when columns are known (SDI-103)',
   it('keeps SELECT * without column info', () => {
     expect(buildRecipeSql(stepsToInternal([joinStep]), null).sql).toBe(
       'SELECT * FROM data INNER JOIN "personas" ON data."folio" = "personas"."folio"',
+    );
+  });
+});
+
+describe('assertSingleGroupBy (SDI-141)', () => {
+  it('accepts one "Group by" step with several columns', () => {
+    expect(() => assertSingleGroupBy([{ op: 'group_by' }, { op: 'aggregate' }])).not.toThrow();
+  });
+
+  it('rejects a second "Group by" step instead of ignoring it', () => {
+    expect(() => assertSingleGroupBy([{ op: 'group_by' }, { op: 'group_by' }])).toThrow(
+      expect.objectContaining({ response: expect.objectContaining({ code: 'group_by_multiple' }) }),
     );
   });
 });

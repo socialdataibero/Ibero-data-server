@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, HttpStatus, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, HttpStatus, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { EditVersionService, parseIfMatch } from '../../shared/edit-version/edit-version.service.js';
 
 import { OrgRole } from '@prisma/client';
@@ -49,8 +49,13 @@ export class AnalysesController {
     @Param('datasetId') datasetId: string,
     @Param('analysisId') analysisId: string,
     @Req() req: DatasetRequest,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
   ) {
-    return this.analysesService.getData(datasetId, analysisId, req.datasetMember === true);
+    return this.analysesService.getData(datasetId, analysisId, req.datasetMember === true, {
+      limit: limit !== undefined ? Number(limit) || undefined : undefined,
+      offset: offset !== undefined ? Number(offset) || 0 : undefined,
+    });
   }
 
   @Post('preview')

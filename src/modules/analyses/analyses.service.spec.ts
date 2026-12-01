@@ -304,3 +304,30 @@ describe('AnalysesService: private analyses of a public dataset (SDI-89)', () =>
     expect(findFirst.mock.calls[0][0].where).toEqual({ id: 'a-1', datasetId: 'ds-1', visibility: 'PUBLIC' });
   });
 });
+
+describe('AnalysesService.getData pages (SDI-142)', () => {
+  function svc(resultRowCount: number, returned: number) {
+    const runQuery = vi.fn(async (_path: string, _sql: string) => ({ columns: ['a'], rows: Array.from({ length: returned }, (_, i) => ({ a: i })) }));
+    const prisma = {
+      analysis: {
+        findFirst: vi.fn(async () => ({ id: 'a-1', datasetId: 'ds-1', status: 'DONE', resultStorageKey: 'k', resultRowCount })),
+      },
+    };
+    const storage = { resolvePath: vi.fn(() => '/tmp/r.parquet') };
+    return { service: new AnalysesService(prisma as any, storage as any, { runQuery } as any), runQuery };
+  }
+
+  it('says when the result has more rows than the page', async () => {
+    const { service, runQuery } = svc(7410, 1000);
+    const page = await service.getData('ds-1', 'a-1');
+    expect(runQuery.mock.calls[0][1]).toBe('SELECT * FROM data LIMIT 1000 OFFSET 0');
+    expect(page).toMatchObject({ totalRows: 7410, offset: 0, limit: 1000, truncated: true });
+  });
+
+  it('pages with limit/offset, capped at 10,000, and the last page is not truncated', async () => {
+    const { service, runQuery } = svc(7410, 410);
+    const page = await service.getData('ds-1', 'a-1', true, { limit: 50_000, offset: 7000 });
+    expect(runQuery.mock.calls[0][1]).toBe('SELECT * FROM data LIMIT 10000 OFFSET 7000');
+    expect(page.truncated).toBe(false);
+  });
+});

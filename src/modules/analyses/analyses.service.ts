@@ -7,7 +7,7 @@ import { looksLikeParquet } from '../datasets/resources.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { LocalStorageService } from '../storage/local-storage.service.js';
 import { AnalysisService, type NamedSource } from '../analysis/analysis.service.js';
-import { stepsToInternal, roundRows, type Recipe, type Step } from '../analysis/recipe.js';
+import { assertSingleGroupBy, stepsToInternal, roundRows, type Recipe, type Step } from '../analysis/recipe.js';
 import type { ColumnInfo, ParquetColumnType } from '../analysis/analysis.service.js';
 import type { PreviewAnalysisDto } from './dto/preview-analysis.dto.js';
 import type { CreateAnalysisDto } from './dto/create-analysis.dto.js';
@@ -65,6 +65,10 @@ function referencedColumns(recipe: Recipe): { required: Set<string>; produced: S
 
   return { required, produced };
 }
+
+/** Rows per page of GET …/analyses/:id/data; runQuery caps any answer at 10,000. */
+const DATA_PAGE_DEFAULT = 1000;
+const DATA_PAGE_MAX = 10_000;
 
 @Injectable()
 export class AnalysesService {
@@ -138,6 +142,7 @@ export class AnalysesService {
     datasetId: string,
     dto: RecipeInputDto,
   ): Promise<{ resource: Resource; recipe: Recipe; joinSources: NamedSource[] }> {
+    assertSingleGroupBy(dto.steps);
     const resource = await this.getResourceForDataset(datasetId, dto.resourceId);
     const recipe = stepsToInternal(dto.steps);
     recipe.roundDecimals = dto.roundDecimals ?? null;
@@ -499,7 +504,16 @@ export class AnalysesService {
     return analysis;
   }
 
-  async getData(datasetId: string, analysisId: string, includePrivate = true) {
+  /**
+   * One page of a saved result (SDI-142): it used to stop at 1000 rows without saying so. The
+   * answer carries the real total and whether more rows exist, so the page can tell the user.
+   */
+  async getData(
+    datasetId: string,
+    analysisId: string,
+    includePrivate = true,
+    page: { limit?: number; offset?: number } = {},
+  ) {
     const analysis = await this.findOne(datasetId, analysisId, includePrivate);
     if (analysis.status !== 'DONE' || !analysis.resultStorageKey) {
       throw new BadRequestException({
@@ -508,7 +522,11 @@ export class AnalysesService {
       });
     }
     const path = this.storage.resolvePath(analysis.resultStorageKey);
-    return this.analysisService.runQuery(path, 'SELECT * FROM data LIMIT 1000');
+    const limit = Math.min(Math.max(Math.trunc(page.limit ?? DATA_PAGE_DEFAULT), 1), DATA_PAGE_MAX);
+    const offset = Math.max(Math.trunc(page.offset ?? 0), 0);
+    const result = await this.analysisService.runQuery(path, `SELECT * FROM data LIMIT ${limit} OFFSET ${offset}`);
+    const totalRows = analysis.resultRowCount ?? offset + result.rows.length;
+    return { ...result, totalRows, offset, limit, truncated: offset + result.rows.length < totalRows };
   }
 
   async remove(datasetId: string, analysisId: string): Promise<void> {

@@ -1,6 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 export const ALLOWED_AGG_FUNCS = new Set(['SUM', 'AVG', 'COUNT', 'MIN', 'MAX', 'MEDIAN']);
-export const ALLOWED_OPERATORS = new Set(['=', '!=', '<', '<=', '>', '>=']);
+/** IS NULL / IS NOT NULL take no value (SDI-140): they keep only rows without / with data. */
+export const NULL_OPERATORS = new Set(['IS NULL', 'IS NOT NULL']);
+export const ALLOWED_OPERATORS = new Set(['=', '!=', '<', '<=', '>', '>=', ...NULL_OPERATORS]);
 export const ALLOWED_SORT_DIRS = new Set(['asc', 'desc']);
 export const ALLOWED_JOIN_TYPES = new Set(['inner', 'left']);
 export const OP_CATALOG = {
@@ -305,6 +307,10 @@ export function buildRecipeSql(
         message: `Operator not allowed: ${f.operator}`,
       });
     }
+    if (NULL_OPERATORS.has(f.operator)) {
+      where.push(`${quoteIdent(f.column)} ${f.operator}`);
+      continue;
+    }
     params.push(f.value);
     where.push(`${quoteIdent(f.column)} ${f.operator} $${params.length}`);
   }
@@ -404,4 +410,18 @@ export function roundRows(rows: Record<string, unknown>[], decimals: number | nu
     }
     return out;
   });
+}
+
+/**
+ * SDI-141: the engine groups by one step only, so a second "Group by" used to be ignored
+ * silently. New and edited analyses must put every column in a single step. Not checked in
+ * stepsToInternal, so analyses saved before this rule still open in vistrace.
+ */
+export function assertSingleGroupBy(steps: { op: string }[]): void {
+  if (steps.filter((s) => s.op === 'group_by').length > 1) {
+    throw new BadRequestException({
+      code: 'group_by_multiple',
+      message: 'Use a single "Group by" step with every column you need.',
+    });
+  }
 }
