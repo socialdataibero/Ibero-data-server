@@ -308,6 +308,10 @@ export class HarmonizerUploadsService implements OnModuleInit, OnModuleDestroy {
           'This upload is complete and is being imported; it can no longer be changed.',
       });
     }
+    // Each chunk re-checks the role: an editor removed or demoted mid-upload must not finish it.
+    if (method === 'PATCH' && record.surveyId) {
+      await this.access.assertCanEditSurvey(user, record.surveyId);
+    }
     if (method === 'DELETE') {
       await this.prisma.harmonizerImport.update({
         where: { id },
