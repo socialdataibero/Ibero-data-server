@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
@@ -12,6 +13,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { EditVersionService, parseIfMatch } from '../../../shared/edit-version/edit-version.service.js';
 import type { Response } from 'express';
 import { JwtAuthGuard } from '../../../shared/guards/jwt-auth.guard.js';
 import { CurrentUser } from '../../../shared/decorators/current-user.decorator.js';
@@ -28,6 +30,7 @@ import { VariablesService } from './variables.service.js';
 @UseGuards(JwtAuthGuard)
 export class VariablesController {
   constructor(
+    private readonly editVersions: EditVersionService,
     private readonly access: SurveyAccessService,
     private readonly variables: VariablesService,
   ) {}
@@ -109,9 +112,14 @@ export class VariablesController {
     @Param('variableId') variableId: string,
     @Body() dto: SaveVariableAnalysisDto,
     @CurrentUser() user: AuthenticatedUser,
+    @Headers('if-match') ifMatch?: string,
   ) {
     await this.access.assertCanEditSurvey(user, surveyId);
-    return this.variables.saveAnalysis(surveyId, variableId, dto);
+    const editVersion = await this.editVersions.claim('harmonizer_canonical_variables', variableId, parseIfMatch(ifMatch), {
+      column: 'surveyId',
+      value: surveyId,
+    });
+    return { ...(await this.variables.saveAnalysis(surveyId, variableId, dto)), editVersion };
   }
 
   @Get('surveys/:surveyId/catalog.csv')

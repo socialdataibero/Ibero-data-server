@@ -79,6 +79,7 @@ export class VariablesService {
       survey: { id: survey.id, name: survey.name },
       items: variables.map((v) => ({
         id: v.id,
+        editVersion: v.editVersion,
         name: v.name,
         description: v.description,
         dataType: v.dataType,
@@ -223,6 +224,7 @@ export class VariablesService {
     return {
       variable: {
         id: variable.id,
+        editVersion: variable.editVersion,
         name: variable.name,
         description: variable.description,
         dataType: variable.dataType as ValueType | null,

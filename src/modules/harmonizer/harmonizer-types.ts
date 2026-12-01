@@ -39,6 +39,8 @@ export interface ListSurveysParams {
 
 export interface DatasetInfo {
   id: string;
+  /** Version of the saved mapping; send it back in If-Match when saving (optimistic concurrency). */
+  editVersion?: number;
   name: string;
   year: number;
   surveyId: string;
@@ -131,10 +133,12 @@ export function toDatasetInfo(dataset: {
   design: string | null;
   unit: string | null;
   coverage?: unknown;
+  editVersion?: number;
   survey: { name: string };
 }): DatasetInfo {
   return {
     id: dataset.id,
+    editVersion: dataset.editVersion ?? 0,
     name: dataset.name,
     year: dataset.year,
     surveyId: dataset.surveyId,

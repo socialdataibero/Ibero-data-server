@@ -1,4 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, HttpStatus, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { EditVersionService, parseIfMatch } from '../../shared/edit-version/edit-version.service.js';
+
 import { OrgRole } from '@prisma/client';
 import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard.js';
 import { OrgRolesGuard } from '../../shared/guards/org-roles.guard.js';
@@ -18,7 +20,10 @@ function parseTerms(value: string | string[] | undefined): string[] {
 @Controller('organizations/:organizationId/datasets')
 @UseGuards(JwtAuthGuard, OrgRolesGuard, DatasetAccessGuard)
 export class DatasetsController {
-  constructor(private readonly datasetsService: DatasetsService) {}
+  constructor(
+    private readonly datasetsService: DatasetsService,
+    private readonly editVersions: EditVersionService,
+  ) {}
 
   @Get()
   findAll(
@@ -56,11 +61,13 @@ export class DatasetsController {
 
   @Patch(':datasetId')
   @OrgRoles(OrgRole.ADMIN, OrgRole.EDITOR)
-  update(
+  async update(
     @Param('organizationId') organizationId: string,
     @Param('datasetId') datasetId: string,
     @Body() dto: UpdateDatasetDto,
+    @Headers('if-match') ifMatch?: string,
   ) {
+    await this.editVersions.claim('datasets', datasetId, parseIfMatch(ifMatch), { column: 'organizationId', value: organizationId });
     return this.datasetsService.update(organizationId, datasetId, dto);
   }
 

@@ -1,4 +1,6 @@
-import { Body, Controller, Get, Param, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Put, UseGuards } from '@nestjs/common';
+import { EditVersionService, parseIfMatch } from '../../../shared/edit-version/edit-version.service.js';
+
 import { JwtAuthGuard } from '../../../shared/guards/jwt-auth.guard.js';
 import { CurrentUser } from '../../../shared/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../../auth/jwt-payload.interface.js';
@@ -11,6 +13,7 @@ import { MappingService } from './mapping.service.js';
 @UseGuards(JwtAuthGuard)
 export class MappingController {
   constructor(
+    private readonly editVersions: EditVersionService,
     private readonly access: SurveyAccessService,
     private readonly mappingService: MappingService,
   ) {}
@@ -32,8 +35,10 @@ export class MappingController {
     @Param('datasetId') datasetId: string,
     @Body() dto: SaveMappingDto,
     @CurrentUser() user: AuthenticatedUser,
+    @Headers('if-match') ifMatch?: string,
   ) {
     await this.access.assertCanEditDataset(user, datasetId);
-    return this.mappingService.saveMapping(datasetId, dto);
+    const editVersion = await this.editVersions.claim('harmonizer_datasets', datasetId, parseIfMatch(ifMatch));
+    return { ...(await this.mappingService.saveMapping(datasetId, dto)), editVersion };
   }
 }

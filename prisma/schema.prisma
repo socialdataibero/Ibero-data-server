@@ -139,6 +139,9 @@ model Dataset {
   owner        User         @relation(fields: [ownerId], references: [id])
   resources    Resource[]
   analyses     Analysis[]
+  /// Bumped on every user edit; clients send it back in If-Match so a stale save gets 409 instead of overwriting (optimistic concurrency).
+  editVersion Int @default(0)
+
 
   @@map("datasets")
 }
@@ -196,6 +199,9 @@ model Analysis {
   dataset        Dataset  @relation(fields: [datasetId], references: [id], onDelete: Cascade)
   sourceResource Resource @relation(fields: [sourceResourceId], references: [id])
   createdBy      User     @relation(fields: [createdById], references: [id])
+  /// Bumped on every user edit; clients send it back in If-Match so a stale save gets 409 instead of overwriting (optimistic concurrency).
+  editVersion Int @default(0)
+
 
   @@map("analyses")
 }
@@ -264,6 +270,9 @@ model HarmonizerDataset {
 
   /// El nombre es `_dataset` en la vista por encuesta: debe ser único en ella.
   @@unique([surveyId, name])
+  /// Bumped on every user edit; clients send it back in If-Match so a stale save gets 409 instead of overwriting (optimistic concurrency).
+  editVersion Int @default(0)
+
   @@map("harmonizer_datasets")
 }
 
@@ -310,6 +319,9 @@ model HarmonizerCanonicalVariable {
 
   @@unique([surveyId, name])
   @@index([surveyId])
+  /// Bumped on every user edit; clients send it back in If-Match so a stale save gets 409 instead of overwriting (optimistic concurrency).
+  editVersion Int @default(0)
+
   @@map("harmonizer_canonical_variables")
 }
 

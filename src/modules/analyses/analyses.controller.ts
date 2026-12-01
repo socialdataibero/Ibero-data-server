@@ -1,4 +1,6 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, HttpStatus, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import { EditVersionService, parseIfMatch } from '../../shared/edit-version/edit-version.service.js';
+
 import { OrgRole } from '@prisma/client';
 import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard.js';
 import { OrgRolesGuard } from '../../shared/guards/org-roles.guard.js';
@@ -17,6 +19,7 @@ import { CreateAnalysisDto } from './dto/create-analysis.dto.js';
 @UseGuards(JwtAuthGuard, OrgRolesGuard, DatasetAccessGuard)
 export class AnalysesController {
   constructor(
+    private readonly editVersions: EditVersionService,
     private readonly analysesService: AnalysesService,
     private readonly resourcesService: ResourcesService,
     private readonly handoffService: HandoffService,
@@ -68,11 +71,13 @@ export class AnalysesController {
 
   @Patch(':analysisId')
   @OrgRoles(OrgRole.ADMIN, OrgRole.EDITOR)
-  update(
+  async update(
     @Param('datasetId') datasetId: string,
     @Param('analysisId') analysisId: string,
     @Body() dto: CreateAnalysisDto,
+    @Headers('if-match') ifMatch?: string,
   ) {
+    await this.editVersions.claim('analyses', analysisId, parseIfMatch(ifMatch), { column: 'datasetId', value: datasetId });
     return this.analysesService.update(datasetId, analysisId, dto);
   }
 
