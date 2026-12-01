@@ -33,7 +33,7 @@
  */
 
 export interface RatioQuery {
-  /** FROM clause: `data`, or `data CROSS JOIN (…) AS _c` to give every row one copy per category. */
+  /** FROM clause of the input rows. */
   source: string;
   /** SQL expressions over `source` that define a domain. None: one domain, the whole file. */
   keys: string[];
@@ -74,6 +74,11 @@ export interface RatioEstimate {
 /** Number of key columns `ratioEstimatesSql` returns for `query`. */
 function keyExprs(query: RatioQuery): string[] {
   return query.keys.length > 0 ? query.keys : ["'*'"];
+}
+
+/** The stratum contribution to a variance or covariance, including certainty and singleton PSUs. */
+export function stratumVarianceSql(productSum: string, firstSum: string, secondSum = firstSum): string {
+  return `CASE WHEN _certain THEN 0 WHEN _nh > 1 THEN _nh / (_nh - 1) * (${productSum} - ${firstSum} * ${secondSum} / _nh) ELSE ${productSum} END`;
 }
 
 /**
@@ -147,7 +152,7 @@ FROM t ORDER BY ${kList}`;
   ),
   v AS (
     SELECT ${kList},
-      SUM(CASE WHEN _certain THEN 0 WHEN _nh > 1 THEN _nh / (_nh - 1) * (_s2 - _s1 * _s1 / _nh) ELSE _s2 END) AS _var
+      SUM(${stratumVarianceSql('_s2', '_s1')}) AS _var
     FROM s GROUP BY ${kList}
   )
 SELECT ${k.map((c) => `t.${c}`).join(', ')}, t._Y AS _y, t._X AS _x, t._cases, t._rows, ${finalSe('v._var', query.certainty ? 't._Xs' : undefined)} AS _se, d._missing_design

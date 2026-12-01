@@ -7,6 +7,7 @@ import {
   type RatioQuery,
 } from '../analysis/standard-error.js';
 import { checkBreakdownCategories, checkCellCount, checkCells, combinations, origin, resolveBreakdowns } from './breakdowns.js';
+import { distributionEstimatesSql } from './distribution-estimates.js';
 import {
   columnOf,
   columnWithRole,
@@ -23,7 +24,7 @@ import {
 
 /**
  * Runs one template over one resource: checks the choices against the variable metadata, builds
- * the DuckDB queries (one ratio estimate per domain set, with its standard error) and turns their
+ * the DuckDB queries for estimates with their standard errors and turns their
  * rows into the result table of the proposal (section 3.6) with its roles, texts and warnings
  * (section 5.4). The orchestrator of the full plan will replace the hand-written SQL of each
  * template with recipes generated from JSON contracts; the shape of the answer stays.
@@ -270,7 +271,12 @@ export function planTemplate(request: TemplateRequest, metadata: VariableMetadat
     );
   }
 
-  checkCells(group, breakdowns, variable);
+  const missing = template.missingInput ? (request.missing ?? 'exclude') : null;
+  const include = missing === 'include';
+  const series = new Set(
+    variable?.categories?.filter((c) => include || !variable.missingCodes?.includes(c.code)).map((c) => c.code),
+  );
+  checkCells(group, breakdowns, series.size);
 
   const weight = columnWithRole(metadata, 'weight');
   const stratum = columnWithRole(metadata, 'stratum');
@@ -280,7 +286,6 @@ export function planTemplate(request: TemplateRequest, metadata: VariableMetadat
   }
   const sample = metadata.design === 'sample';
   const withDesign = sample && stratum !== null && psu !== null;
-  const missing = template.missingInput ? (request.missing ?? 'exclude') : null;
 
   return {
     template,
@@ -290,7 +295,7 @@ export function planTemplate(request: TemplateRequest, metadata: VariableMetadat
     measure,
     group,
     breakdowns,
-    include: missing === 'include',
+    include,
     missing,
     design: {
       weight: sample ? quoteIdent(weight!.name) : null,
@@ -318,19 +323,18 @@ function ratioSets(plan: Plan): RatioSet[] {
   return combinations(plan.breakdowns).flatMap((split) => ratioSetsOf(plan, split));
 }
 
-/** The keys of a domain are the group (in `byGroup`), the breakdowns of `split` and `extraKeys`. */
+/** The keys of a domain are the group (in `byGroup`) and the breakdowns of `split`. */
 function ratioSetsOf(plan: Plan, split: VariableMetadataColumn[]): RatioSet[] {
   const groupKey = plan.group ? [groupKeySql(plan.group)] : [];
   const splitKeys = split.map(groupKeySql);
   const both = (
     id: string,
     q: Omit<RatioQuery, 'keys' | 'weight' | 'stratum' | 'psu' | 'certainty'>,
-    extraKeys: string[] = [],
   ) => ({
     id,
     split,
-    byGroup: plan.group ? { ...plan.design, ...q, keys: [...groupKey, ...splitKeys, ...extraKeys] } : null,
-    total: { ...plan.design, ...q, keys: [...splitKeys, ...extraKeys] },
+    byGroup: plan.group ? { ...plan.design, ...q, keys: [...groupKey, ...splitKeys] } : null,
+    total: { ...plan.design, ...q, keys: splitKeys },
   });
 
   if (plan.template.id === 'proportion') {
@@ -344,57 +348,58 @@ function ratioSetsOf(plan: Plan, split: VariableMetadataColumn[]): RatioSet[] {
       ];
     });
   }
-  if (plan.template.id === 'weighted_mean') {
-    const m = plan.measure!;
-    const valid = `${inUniverse(m)}${notMissing(m, false)}`;
-    return [
-      both('mean', {
-        source: 'data',
-        y: `CASE WHEN ${valid} THEN CAST(${quoteIdent(m.name)} AS DOUBLE) ELSE 0 END`,
-        x: valid,
-        cases: valid,
-      }),
-    ];
-  }
-  // Distribution: every row once per category of the variable, so each category is a domain key.
-  const v = plan.variable!;
-  const den = `${inUniverse(v)}${notMissing(v, plan.include)}`;
-  const y = `${den} AND ${code(v)} = _c._cat`;
+  const m = plan.measure!;
+  const valid = `${inUniverse(m)}${notMissing(m, false)}`;
   return [
-    both(
-      'distribution',
-      {
-        source: `data CROSS JOIN (SELECT DISTINCT ${code(v)} AS _cat FROM data WHERE ${den}) AS _c`,
-        y,
-        x: den,
-        cases: y,
-      },
-      ['_c._cat'],
-    ),
+    both('mean', {
+      source: 'data',
+      y: `CASE WHEN ${valid} THEN CAST(${quoteIdent(m.name)} AS DOUBLE) ELSE 0 END`,
+      x: valid,
+      cases: valid,
+    }),
   ];
 }
 
-/** How many records of `column` (inside its universe rule) have a "not specified" code. */
-function missingCountSql(column: VariableMetadataColumn): string {
+/** A "not specified" code inside the column's universe. */
+function isMissingSql(column: VariableMetadataColumn): string {
   const codes = column.missingCodes ?? [];
   const rule = ruleSql(column);
   return codes.length === 0
-    ? 'SELECT 0'
-    : `SELECT (count(*) FILTER (WHERE ${code(column)} IN (${codes.map(lit).join(', ')})${rule ? ` AND ${rule}` : ''}))::INTEGER FROM data`;
+    ? 'false'
+    : `${code(column)} IN (${codes.map(lit).join(', ')})${rule ? ` AND ${rule}` : ''}`;
 }
 
 /** The queries to run for a plan, in order (`AnalysisService.runInternalQueries`). */
 export function planQueries(plan: Plan): { sets: RatioSet[]; queries: PlannedQuery[] } {
-  const sets = ratioSets(plan);
+  if (plan.template.id === 'distribution') {
+    const v = plan.variable!;
+    const domains = plan.group ? [plan.group, ...plan.breakdowns] : plan.breakdowns;
+    const query: PlannedQuery = {
+      sql: distributionEstimatesSql({
+        ...plan.design,
+        keys: domains.map(groupKeySql),
+        breakdownCount: plan.breakdowns.length,
+        category: `CASE WHEN ${inUniverse(v)}${notMissing(v, plan.include)} THEN ${code(v)} END`,
+        missing: isMissingSql(v),
+      }),
+      read: (rows) => readDistribution(plan, domains, rows),
+    };
+    return { sets: [], queries: [query] };
+  }
+
   const queries: PlannedQuery[] = [];
+  const sets = ratioSets(plan);
   for (const set of sets) {
     for (const q of [set.byGroup, set.total]) {
       if (q) queries.push({ sql: ratioEstimatesSql(q), read: (rows) => readRatioEstimates(q, rows) });
     }
   }
-  const counted = plan.template.missingInput ? [...plan.conditions, plan.variable].filter((c) => c !== null) : [];
-  for (const c of counted) {
-    queries.push({ sql: missingCountSql(c!), read: (rows) => Number(rows[0]?.[0] ?? 0) });
+  for (const c of plan.conditions) {
+    const missing = isMissingSql(c);
+    queries.push({
+      sql: missing === 'false' ? 'SELECT 0' : `SELECT COUNT(*) FILTER (WHERE ${missing}) FROM data`,
+      read: (rows) => Number(rows[0]?.[0] ?? 0),
+    });
   }
   // A mean with a universe rule: the records inside it, to say how many had no value.
   const meanRule = plan.template.id === 'weighted_mean' ? ruleSql(plan.measure!) : null;
@@ -409,10 +414,10 @@ export function planQueries(plan: Plan): { sets: RatioSet[]; queries: PlannedQue
 
 /** One estimate with what its domain keys mean. */
 interface Figure {
-  estimate: RatioEstimate;
+  estimate: Pick<RatioEstimate, 'y' | 'x' | 'cases' | 'se'> & { rows?: number };
   groupCode: string | null;
   desagregaciones: Record<string, string | null>;
-  /** The key after the breakdowns: the category of a distribution. */
+  /** The category of a distribution. */
   category: string;
 }
 
@@ -427,7 +432,45 @@ function figure(plan: Plan, split: VariableMetadataColumn[], estimate: RatioEsti
         return [c.name, i < 0 ? null : estimate.keys[start + i]];
       }),
     ),
-    category: estimate.keys[start + split.length] ?? '',
+    category: '',
+  };
+}
+
+interface DistributionAnswer {
+  figures: Figure[];
+  missingCount: number;
+  missingDesign: boolean;
+}
+
+function readDistribution(plan: Plan, domains: VariableMetadataColumn[], rows: unknown[][]): DistributionAnswer {
+  const summaryWidth = 3 + plan.breakdowns.length;
+  const [cells, missingCount, ...levels] = rows[0].slice(0, summaryWidth - 1);
+  const cellCount = Number(cells);
+  if (plan.breakdowns.length && cellCount > 0) {
+    checkCellCount(cellCount);
+    plan.breakdowns.forEach((c, i) => checkBreakdownCategories(c, Number(levels[i])));
+  }
+  const groupKeys = plan.group ? 1 : 0;
+  const figures: Figure[] = [];
+  for (const row of rows) {
+    const [mask, ...values] = row.slice(summaryWidth);
+    if (mask === null) continue;
+    const rollupMask = Number(mask);
+    const keys = domains.map((_, i) =>
+      rollupMask & (1 << (domains.length - i - 1)) ? null : String(values[i]),
+    );
+    const [category, y, x, cases, se] = values.slice(domains.length);
+    figures.push({
+      estimate: { y: Number(y), x: Number(x), cases: Number(cases), se: se === null ? null : Number(se) },
+      groupCode: groupKeys ? keys[0] : null,
+      desagregaciones: Object.fromEntries(plan.breakdowns.map((c, i) => [c.name, keys[i + groupKeys]])),
+      category: String(category),
+    });
+  }
+  return {
+    figures,
+    missingCount: Number(missingCount),
+    missingDesign: cellCount > 0 && rows[0][summaryWidth - 1] === true,
   };
 }
 
@@ -437,26 +480,33 @@ const cv = (se: number | null, value: number) =>
 /** Turns the answers of `planQueries(plan)` (in the same order) into the result. */
 export function assembleResult(plan: Plan, answers: unknown[]): TemplateResult {
   const { metadata, group, template } = plan;
-  const { sets } = planQueries(plan);
   const estimates = new Map<string, Figure[]>();
   let missingDesign = false;
-  let i = 0;
-  for (const set of sets) {
-    const byGroup = set.byGroup ? (answers[i++] as RatioEstimate[]) : [];
-    const total = answers[i++] as RatioEstimate[];
-    const figures = estimates.get(set.id) ?? [];
-    figures.push(...byGroup.map((e) => figure(plan, set.split, e, true)), ...total.map((e) => figure(plan, set.split, e, false)));
-    missingDesign ||= [...byGroup, ...total].some((e) => e.missingDesign);
-    if (plan.breakdowns.length > 0) checkCellCount(figures.length);
-    estimates.set(set.id, figures);
+  let missingCounts: number[];
+  if (template.id === 'distribution') {
+    const distribution = answers[0] as DistributionAnswer;
+    estimates.set('distribution', distribution.figures);
+    missingDesign = distribution.missingDesign;
+    missingCounts = [distribution.missingCount];
+  } else {
+    let i = 0;
+    for (const set of ratioSets(plan)) {
+      const byGroup = set.byGroup ? (answers[i++] as RatioEstimate[]) : [];
+      const total = answers[i++] as RatioEstimate[];
+      const figures = estimates.get(set.id) ?? [];
+      figures.push(...byGroup.map((e) => figure(plan, set.split, e, true)), ...total.map((e) => figure(plan, set.split, e, false)));
+      missingDesign ||= [...byGroup, ...total].some((e) => e.missingDesign);
+      if (plan.breakdowns.length > 0) checkCellCount(figures.length);
+      estimates.set(set.id, figures);
+    }
+    for (const c of plan.breakdowns) {
+      const codes = new Set([...estimates.values()].flatMap((figures) => figures.map((f) => f.desagregaciones[c.name])));
+      codes.delete(null);
+      codes.delete('');
+      checkBreakdownCategories(c, codes.size);
+    }
+    missingCounts = answers.slice(i) as number[];
   }
-  for (const c of plan.breakdowns) {
-    const codes = new Set([...estimates.values()].flatMap((figures) => figures.map((f) => f.desagregaciones[c.name])));
-    codes.delete(null);
-    codes.delete('');
-    checkBreakdownCategories(c, codes.size);
-  }
-  const missingCounts = answers.slice(i) as number[];
 
   const geographic = group?.role === 'geographic';
   const place = (groupCode: string | null) =>
@@ -501,7 +551,7 @@ export function assembleResult(plan: Plan, answers: unknown[]): TemplateResult {
       const sameLabel = ambiguous && metadata.columns.some((other) => other.name !== c.name && other.label === c.label);
       const label = `${c.label}${sameLabel ? ` (${c.name})` : ''}`;
       const criterio = `${ambiguous ? `${label}: ${positive}` : positive}, ${c.universe ?? 'toda la población'}`;
-      const build = ({ estimate: o, groupCode, desagregaciones }: Figure, t: RatioEstimate | undefined): ResultRow => ({
+      const build = ({ estimate: o, groupCode, desagregaciones }: Figure, t: Figure['estimate'] | undefined): ResultRow => ({
         ...base,
         indicador: indicator,
         criterio,

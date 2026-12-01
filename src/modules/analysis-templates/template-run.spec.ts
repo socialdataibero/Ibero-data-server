@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'csv-parse/sync';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AnalysisService } from '../analysis/analysis.service.js';
 import { parseSourceMetadata, type SourceMetadata } from '../harmonizer/source-metadata.js';
 import { listTemplates } from './template-catalog.js';
@@ -28,7 +28,12 @@ const analysis = new AnalysisService({ threads: '2' });
 const run = (request: TemplateRequest) =>
   runTemplate(request, metadata, (queries, filter) => analysis.runInternalQueries(PARQUET, queries, filter));
 
-async function runSynthetic(view: string, request: TemplateRequest, meta = metadata) {
+async function runSynthetic(
+  view: string,
+  request: TemplateRequest,
+  meta = metadata,
+  observe?: (answers: unknown[][][]) => void,
+) {
   const instance = await DuckDBInstance.create(':memory:');
   const connection = await instance.connect();
   try {
@@ -36,6 +41,7 @@ async function runSynthetic(view: string, request: TemplateRequest, meta = metad
     return await runTemplate(request, meta, async (queries) => {
       const answers: unknown[][][] = [];
       for (const sql of queries) answers.push((await connection.runAndReadAll(sql)).getRowsJson() as unknown[][]);
+      observe?.(answers);
       return answers;
     });
   } finally {
@@ -83,6 +89,116 @@ describe('review fixes at the result boundary', () => {
       FROM range(10) AS gs(g) CROSS JOIN range(30) AS aa(a) CROSS JOIN range(30) AS bb(b)`, {
       ...request, group: 'G', breakdowns: ['A', 'B'],
     }, incomplete)).rejects.toMatchObject({ response: { code: 'template_too_many_cells' } });
+  });
+});
+
+describe('distribution aggregation and cell preflight', () => {
+  const request: TemplateRequest = { templateId: 'distribution', variable: 'V', group: 'G', breakdowns: ['A', 'B'] };
+  const catalog = (n: number) => Array.from({ length: n }, (_, i) => ({ code: String(i), label: String(i) }));
+  const census: VariableMetadata = {
+    ...metadata,
+    design: 'census',
+    columns: [
+      ...metadata.columns,
+      ...[['V', 10], ['G', 32], ['A', 2], ['B', 12]].map(([name, levels]) => ({
+        name: String(name), label: String(name), role: 'category', categories: catalog(Number(levels)),
+      })),
+    ],
+    fileColumns: [...metadata.fileColumns, 'V', 'G', 'A', 'B'],
+  };
+
+  it('returns the estimated count and cap without querying the file', async () => {
+    const execute = vi.fn();
+    await expect(runTemplate(request, census, execute)).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'template_too_many_cells', params: { cells: 19_040, cap: 10_000 } },
+    });
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('counts a declared missing code in the estimate when it is included', async () => {
+    const withMissing = {
+      ...census,
+      columns: census.columns.map((c) => {
+        if (c.name === 'G') return { ...c, categories: catalog(15) };
+        if (c.name === 'V') return { ...c, categories: catalog(11), missingCodes: ['10'] };
+        return c;
+      }),
+    };
+    const observe = vi.fn();
+    const result = await runSynthetic('SELECT 0 AS V, 0 AS G, 0 AS A, 0 AS B', request, withMissing, observe);
+    expect(result.rows).toHaveLength(8);
+    expect(observe).toHaveBeenCalledTimes(1);
+
+    const execute = vi.fn();
+    await expect(runTemplate({ ...request, missing: 'include' }, withMissing, execute)).rejects.toMatchObject({
+      response: { code: 'template_too_many_cells', params: { cells: 10_472, cap: 10_000 } },
+    });
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('returns only the footprint when observed codes exceed an incomplete catalog', async () => {
+    const sparseCatalog = { ...census, columns: census.columns.map((c) => c.name === 'G' ? { ...c, categories: catalog(1) } : c) };
+    const observe = vi.fn();
+    await expect(runSynthetic(`SELECT v AS V, g AS G, a AS A, b AS B
+      FROM range(10) vs(v) CROSS JOIN range(32) gs(g) CROSS JOIN range(2) aa(a) CROSS JOIN range(12) bb(b)`,
+      request, sparseCatalog, observe)).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'template_too_many_cells', params: { cells: 12_870, cap: 10_000 } },
+    });
+    expect(observe).toHaveBeenCalledExactlyOnceWith([[expect.any(Array)]]);
+  });
+
+  it('keeps global categories with zero cases and distinguishes an empty key from its subtotal', async () => {
+    const result = await runSynthetic(`SELECT * FROM (VALUES
+      ('0', '1', NULL, '0'), ('new', '1', '1', '0'), (NULL, '2', '1', '1')
+    ) AS t(V, G, A, B)`, request, {
+      ...census,
+      columns: census.columns.map((c) => c.name === 'G' ? { ...c, categories: catalog(2) } : c),
+    });
+    const emptyKey = result.rows.filter((r) => r.grupo_codigo === '1' && r.desagregaciones.A === '' && r.desagregaciones.B === '0');
+    expect(emptyKey.map((r) => [r.corte_codigo, r.num, r.den, r.casos, r.ee])).toEqual([
+      ['0', 1, 1, 1, null], ['new', 0, 1, 0, null],
+    ]);
+    const subtotals = result.rows.filter((r) => r.grupo_codigo === '1' && r.desagregaciones.A === null && r.desagregaciones.B === '0');
+    expect(subtotals.map((r) => [r.corte_codigo, r.num, r.den])).toEqual([['0', 1, 2], ['new', 1, 2]]);
+    expect(result.rows.some((r) => r.grupo_codigo === '2')).toBe(false);
+  });
+
+  const sample: VariableMetadata = {
+    ...census,
+    design: 'sample',
+    certainty: { column: 'G', codes: ['2'] },
+    columns: census.columns.map((c) => c.name === 'V'
+      ? { ...c, missingCodes: ['99'], universeRule: { column: 'EDAD', min: 15 } }
+      : c),
+  };
+  const sampleRows = `('a', '1', '1', 2, 'h1', '1', 20),
+    ('b', '1', '1', 3, 'h1', '2', 20),
+    ('99', '1', '0', 1, 'h1', '3', 20),
+    ('a', '2', NULL, 1, 'h2', '1', 20),
+    ('99', '2', NULL, 300, 'h2', '1', 10),
+    ('a', '1', '1', 4, 'h3', '1', 20)`;
+
+  it('uses the full stratum PSU count, singleton centering and certainty strata', async () => {
+    const result = await runSynthetic(`SELECT * FROM (VALUES ${sampleRows}) AS t(V, G, A, FACTOR, ESTRATO, UPM, EDAD)`,
+      { ...request, breakdowns: ['A'] }, sample);
+    const at = (g: string) => result.rows.find((r) =>
+      r.grupo_codigo === g && r.corte_codigo === 'a' && r.desagregaciones.A === null,
+    )!;
+    expect(at('1')).toMatchObject({ num: 6, den: 9, casos: 2 });
+    // h1 contributes 52/9 and singleton h3 contributes 16/9, before dividing by den².
+    expect(at('1').ee).toBeCloseTo(Math.sqrt(68 / 729), 12);
+    expect(at('2')).toMatchObject({ num: 1, den: 1, casos: 1, ee: null });
+    expect(result.texts.missing).toContain('1 registros');
+  });
+
+  it('warns when a PSU is missing even outside the question universe', async () => {
+    const result = await runSynthetic(`SELECT * FROM (VALUES ${sampleRows}, ('b', '1', '0', 3, 'h4', NULL, 10))
+      AS t(V, G, A, FACTOR, ESTRATO, UPM, EDAD)`, { ...request, breakdowns: ['A'] }, sample);
+    expect(result.rows.find((r) => r.grupo_codigo === '1' && r.corte_codigo === 'a' && r.desagregaciones.A === null))
+      .toMatchObject({ num: 6, den: 9, casos: 2, ee: null });
+    expect(result.warnings.map((w) => w.code)).toContain('precision_not_available');
   });
 });
 

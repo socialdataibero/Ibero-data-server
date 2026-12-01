@@ -4,7 +4,7 @@ import type { VariableMetadata, VariableMetadataColumn } from './template-metada
 /** Most breakdowns of one analysis, and most cells per condition (proposal, section 5.9). */
 export const MAX_BREAKDOWNS = 2;
 export const MAX_CELLS = 10_000;
-const MAX_CATEGORIES = 30;
+export const MAX_BREAKDOWN_CATEGORIES = 30;
 
 /** Every subset of `items`, the empty one first: the marginal combinations of the breakdowns. */
 export function combinations<T>(items: T[]): T[][] {
@@ -46,29 +46,29 @@ export function origin(column: VariableMetadataColumn): string {
 export function checkCells(
   group: VariableMetadataColumn | null,
   breakdowns: VariableMetadataColumn[],
-  series: VariableMetadataColumn | null,
+  seriesCategories: number,
 ): void {
   if (breakdowns.length === 0) return;
   // A missing key is a category too; each split also has its marginal total.
   const size = (c: VariableMetadataColumn | null) => c ? new Set(c.categories?.map((k) => k.code).filter((code) => code !== '')).size + 1 : 0;
-  const cells = breakdowns.reduce((n, b) => n * (size(b) + 1), (size(group) + 1) * Math.max(size(series), 1));
+  const cells = breakdowns.reduce((n, b) => n * (size(b) + 1), (size(group) + 1) * Math.max(seriesCategories, 1));
   checkCellCount(cells);
 }
 
 /** Actual result counts also protect resources whose catalogs omit observed codes. */
 export function checkCellCount(cells: number): void {
   if (cells > MAX_CELLS) {
-    fail('template_too_many_cells', `This combination would give ${cells} cells; the most is ${MAX_CELLS}.`, {
+    fail('template_too_many_cells', `This combination requires ${cells} cells, above the limit of ${MAX_CELLS}. Remove a breakdown and try again.`, {
       cells,
-      max: MAX_CELLS,
+      cap: MAX_CELLS,
     });
   }
 }
 
 export function checkBreakdownCategories(column: VariableMetadataColumn, categories: number): void {
-  if (categories > MAX_CATEGORIES) {
-    fail('template_too_many_categories', `"${column.label}" has ${categories} categories and "breakdowns" takes at most ${MAX_CATEGORIES}.`, {
-      input: 'breakdowns', variable: column.name, categories, max: MAX_CATEGORIES,
+  if (categories > MAX_BREAKDOWN_CATEGORIES) {
+    fail('template_too_many_categories', `"${column.label}" has ${categories} categories and "breakdowns" takes at most ${MAX_BREAKDOWN_CATEGORIES}.`, {
+      input: 'breakdowns', variable: column.name, categories, max: MAX_BREAKDOWN_CATEGORIES,
     });
   }
 }

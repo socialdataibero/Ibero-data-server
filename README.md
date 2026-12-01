@@ -435,7 +435,7 @@ Rules:
 
 ## Analysis templates (demo)
 
-Instead of building an analysis step by step, the user picks what to find out (a template), then its variables, and the server applies the method: the expansion factor, the universe of each question, the "not specified" codes and the standard error. It is the demo of `propuesta_plantillas/propuesta_plantillas_analisis.md` (workspace): the three templates are written in code, their SQL is written by hand (one query per domain set, through `AnalysisService.runInternalQueries`), and nothing is saved. The answer has the shape the full plan keeps.
+Instead of building an analysis step by step, the user picks what to find out (a template), then its variables, and the server applies the method: the expansion factor, the universe of each question, the "not specified" codes and the standard error. It is the demo of `propuesta_plantillas/propuesta_plantillas_analisis.md` (workspace). The templates generate SQL for `AnalysisService.runInternalQueries`. A distribution aggregates the file once and rolls up all its domains in a single query.
 
 What they know about the resource comes from its [source metadata](#source-metadata), written by the harmonizer when the view was saved as a resource: `templateMetadata` (`analysis-templates/template-metadata.ts`) reads it for one edition.
 
@@ -459,6 +459,8 @@ Templates (`templateId`):
 | `weighted_mean` | Promedio | `measure` (`measure`), optional `group` | `num / den`, in the unit of the measure |
 
 `group` takes a `geographic`, `category`, `ordinal` or `dichotomous` column with up to 50 categories. `missing` (`exclude`, the default, or `include`) applies to the conditions of a proportion and to the variable of a distribution; a measure always leaves out its "not specified" codes and empty cells.
+
+With `breakdowns`, the limit is 10,000 cells per condition, distribution or mean. The server estimates the count from the catalog before querying the Parquet. It multiplies the number of eligible series categories by the levels of each selected group or breakdown, allowing for empty keys and marginal totals. A distribution also checks the observed count after aggregating the keys and before building its result cells or computing their sampling variance. A count above the limit returns HTTP 400 with `code: "template_too_many_cells"` and `params: { cells, cap }`. The client can use that code to ask the user to remove a breakdown.
 
 How each figure is computed (`w` is the expansion factor, 1 in a census):
 
