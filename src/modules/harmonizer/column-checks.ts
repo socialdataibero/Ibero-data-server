@@ -35,6 +35,13 @@ export function sqlString(value: string): string {
   return `'${value.replace(/'/g, "''")}'`;
 }
 
+/** Matches declared codes with the same whitespace handling as harmonization. */
+export function matchesCodesSql(value: string, codes: string[]): string {
+  return codes.length > 0
+    ? `${jsTrimSql(`CAST(${value} AS VARCHAR)`)} IN (${codes.map(sqlString).join(', ')})`
+    : 'false';
+}
+
 function sqlList(values: string[]): string {
   return values.map(sqlString).join(', ');
 }

@@ -252,13 +252,12 @@ export interface SourceMetadataColumn {
   missingCodes?: string[];
   /**
    * With `missingCodes` only. `true`: those codes, like empty cells, are already `NULL` in the
-   * file (measures and variables without a role). `false`: the codes are in the file and only
-   * empty cells («no aplica») are `NULL` (variables of codes, F2 of the templates plan).
+   * file. `false`: this is the union of retained codes, with edition overrides when needed.
    */
   missingCodesAreNull?: boolean;
   /**
-   * With `missingCodesAreNull: true` only: per source edition id, how many cells held one of the
-   * codes before they became `NULL` (D13), so a result can say how many were left out.
+   * By source edition id, how many cells held a declared code before it became `NULL`.
+   * In a mixed resource, only editions that collapsed their codes have an entry.
    */
   missingCount?: Record<string, number>;
 }
@@ -341,6 +340,10 @@ export function buildSourceMetadata(input: MetadataInput): SourceMetadata | null
       const column = e.columns.find((c) => c.canon === canon);
       return column ? [{ edition: e.id, column }] : [];
     });
+  const retainedCodesOf = (canon: string) =>
+    [...new Set(columnsOf(canon).flatMap(({ column }) =>
+      column.missingCodesAreNull ? [] : column.missingCodes,
+    ))];
   const sampleRoleOf = (canon: string): SourceRole | undefined => {
     if (design !== 'sample') return undefined;
     const roles = editions.map((e) => e.columns.find((c) => c.canon === canon)?.role ?? null);
@@ -364,10 +367,11 @@ export function buildSourceMetadata(input: MetadataInput): SourceMetadata | null
         const shared = headers.find((name) => sampleRoleOf(name) === role) ?? null;
         return own === shared ? [] : [[role, own]];
       }));
-      const missingCodes = Object.fromEntries(e.columns
-        .filter((c) => !c.missingCodesAreNull && inFile.has(c.canon) &&
-          columnsOf(c.canon).some((f) => f.column.missingCodes.some((code) => !c.missingCodes.includes(code))))
-        .map((c) => [c.canon, c.missingCodes]));
+      const missingCodes = Object.fromEntries(e.columns.flatMap((c) => {
+        if (!inFile.has(c.canon)) return [];
+        const own = c.missingCodesAreNull ? [] : c.missingCodes;
+        return retainedCodesOf(c.canon).some((code) => !own.includes(code)) ? [[c.canon, own]] : [];
+      }));
       return {
         id: e.id,
         name: e.name,
@@ -386,9 +390,14 @@ export function buildSourceMetadata(input: MetadataInput): SourceMetadata | null
     }),
     columns: headers.map((name) => {
       const found = columnsOf(name);
-      const missingCodes = [...new Set(found.flatMap((f) => f.column.missingCodes))];
-      // The same canonical keeps its codes in every edition or in none (it follows its role).
-      const areNull = !found.some((f) => !f.column.missingCodesAreNull);
+      const retained = retainedCodesOf(name);
+      const areNull = retained.length === 0;
+      const missingCodes = areNull ? [...new Set(found.flatMap((f) => f.column.missingCodes))] : retained;
+      const missingCount = Object.fromEntries(found.flatMap(({ edition, column }) =>
+        column.missingCodesAreNull && (areNull || column.missingCount !== undefined)
+          ? [[edition, column.missingCount ?? 0]]
+          : [],
+      ));
       const variable = variables.get(name);
       const a = variable?.analysis;
       const role = sampleRoleOf(name) ?? a?.role ?? undefined;
@@ -408,13 +417,7 @@ export function buildSourceMetadata(input: MetadataInput): SourceMetadata | null
         ...(a?.disaggregation ? { disaggregation } : {}),
         ...(variable?.codeReview ? { codeReview: variable.codeReview } : {}),
         ...(missingCodes.length > 0 ? { missingCodes, missingCodesAreNull: areNull } : {}),
-        ...(missingCodes.length > 0 && areNull
-          ? {
-              missingCount: Object.fromEntries(
-                found.map((f) => [f.edition, f.column.missingCount ?? 0]),
-              ),
-            }
-          : {}),
+        ...(missingCodes.length > 0 && Object.keys(missingCount).length > 0 ? { missingCount } : {}),
       };
     }),
     origin: input.origin,
@@ -459,7 +462,7 @@ function readMissing(c: Record<string, unknown>, allNull: boolean) {
     ...(c.missingCodes !== undefined
       ? { missingCodes: c.missingCodes, missingCodesAreNull: areNull }
       : {}),
-    ...(c.missingCodes !== undefined && areNull && c.missingCount !== undefined
+    ...(c.missingCodes !== undefined && c.missingCount !== undefined
       ? { missingCount: c.missingCount }
       : {}),
   };

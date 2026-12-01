@@ -22,7 +22,7 @@ export interface ExportColumn {
   missingCodes: string[];
   /**
    * Whether those codes stay in the view (variables of codes: category, geographic…, D1 of the
-   * templates plan) instead of becoming `null` (measures and variables without a role). An empty
+   * templates plan) instead of becoming `null` (measures and non-categorical variables). An empty
    * cell is `null` either way.
    */
   keepMissingCodes: boolean;

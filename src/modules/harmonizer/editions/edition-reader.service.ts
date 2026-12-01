@@ -5,6 +5,8 @@ import { parseVariables } from '../matching.js';
 import type { CatalogCategory } from '../comparison.js';
 import { exportColumns, type ExportColumn } from '../harmonized-export.js';
 import { keepsMissingCodes } from '../variables/variable-role.js';
+import { CodebooksService } from '../codebooks/codebooks.service.js';
+import type { CodebookVariableInfo } from '../codebook.js';
 
 export interface EditionRecord {
   id: string;
@@ -15,6 +17,8 @@ export interface EditionRecord {
   unit: string | null;
   /** Stored coverage (`readCoverage` reads it). */
   coverage?: unknown;
+  codebookId?: string | null;
+  codebookTable?: string | null;
 }
 
 export interface EditionMapping {
@@ -25,10 +29,15 @@ export interface EditionMapping {
   /** With `role = certainty`: the codes (before the recoding) of a completely enumerated stratum. */
   certaintyCodes: string[];
   /** `role` is the canonical's role in analysis (category, measure…), not the sample one. */
-  canonicalVariable: { name: string; role: string | null };
+  canonicalVariable: {
+    name: string;
+    role: string | null;
+    dataType?: string | null;
+    categories?: Prisma.JsonValue;
+  };
 }
 
-const CANONICAL = { select: { name: true, role: true } } as const;
+const CANONICAL = { select: { name: true, role: true, dataType: true, categories: true } } as const;
 
 /** La recodificación guardada de un mapeo (`{ valor: código }`) como Map. */
 export function toValueMap(
@@ -61,6 +70,7 @@ export function toCatalog(
 export function editionColumns(
   dataset: EditionRecord,
   mappings: EditionMapping[],
+  dictionary?: Map<string, CodebookVariableInfo>,
 ): ExportColumn[] {
   return exportColumns(
     dataset.columns,
@@ -68,7 +78,11 @@ export function editionColumns(
       sourceColumn: m.sourceColumn,
       canon: m.canonicalVariable.name,
       missingCodes: m.missingCodes,
-      keepMissingCodes: keepsMissingCodes(m.canonicalVariable.role),
+      keepMissingCodes: keepsMissingCodes(
+        m.canonicalVariable,
+        dictionary?.get(m.sourceColumn)?.categories,
+        m.role,
+      ),
       valueMap: toValueMap(m.valueMap),
     })),
   );
@@ -80,7 +94,18 @@ export function editionColumns(
  */
 @Injectable()
 export class EditionReaderService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly codebooks: CodebooksService,
+  ) {}
+
+  async dictionaries(datasets: EditionRecord[]) {
+    return this.codebooks.codebookByColumn(datasets.flatMap((dataset) =>
+      dataset.codebookId
+        ? [{ ...dataset, codebookId: dataset.codebookId, codebookTable: dataset.codebookTable ?? null }]
+        : [],
+    ));
+  }
 
   /** Every edition of a survey, stacked in the order of the views and downloads, with its mapping. */
   surveyEditions(surveyId: string) {

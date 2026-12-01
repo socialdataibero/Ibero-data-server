@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { Prisma } from '@prisma/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AnalysisService } from '../analysis/analysis.service.js';
+import { AnalysisTemplatesService } from '../analysis-templates/analysis-templates.service.js';
 import { LocalStorageService } from '../storage/local-storage.service.js';
 import { createHarmonizerServices } from '../harmonizer/harmonizer.testing.js';
 import { rawStorageKey } from '../harmonizer/edition-files.js';
@@ -54,7 +55,7 @@ async function setup() {
     rowCount: rows.length,
     design: 'sample',
     unit: 'person',
-    codebookId: null,
+    codebookId: null as string | null,
     codebookTable: null,
     coverage: { level: 'country', code: '00', label: 'Nacional' },
     createdAt: new Date('2026-11-22T00:00:00Z'),
@@ -70,7 +71,7 @@ async function setup() {
     datasetId: 'ed1',
     dataset: edition,
     canonicalVariableId: sourceColumn,
-    canonicalVariable: { name: sourceColumn, role: null },
+    canonicalVariable: { name: sourceColumn, role: sourceColumn === 'EDAD' ? 'measure' : null },
   });
   const mappings = [
     mapping('FOLIO'),
@@ -86,6 +87,7 @@ async function setup() {
       findMany: vi.fn(async () => [{ ...edition, mappings }]),
     },
     harmonizerMapping: { findMany: vi.fn(async () => mappings) },
+    harmonizerCodebookVariable: { findMany: vi.fn(async (): Promise<unknown[]> => []) },
     harmonizerCanonicalVariable: {
       findMany: vi.fn(async () =>
         columns.map((name) => ({
@@ -122,9 +124,9 @@ async function setup() {
       findFirst: vi.fn(async (): Promise<Record<string, unknown> | undefined> => undefined),
     },
   };
-  const harmonizer = createHarmonizerServices(prisma as never, analysis, storage).exports;
-  const service = new ResourcesService(prisma as never, storage, analysis, harmonizer);
-  return { service, prisma, edition, mappings, storage, analysis };
+  const harmonizer = createHarmonizerServices(prisma as never, analysis, storage);
+  const service = new ResourcesService(prisma as never, storage, analysis, harmonizer.exports);
+  return { service, prisma, edition, mappings, storage, analysis, harmonizer, rawPath };
 }
 
 const nacional = { level: 'country', code: '00', label: 'Nacional' };
@@ -148,6 +150,68 @@ const expected = {
 };
 
 describe('"Usar en un dataset" copies the source metadata', () => {
+  it('keeps declared codes in legacy categorical mappings across views, CSV and published Parquet', async () => {
+    const { service, prisma, edition, mappings, storage, analysis, harmonizer, rawPath } = await setup();
+    const raw = ['c0', 'c1', 'c2', 'c3'];
+    const data = [
+      ['01', '34', '1', '1'],
+      [' 99 ', '999', '1', '1'],
+      ['\t', '', '1', '1'],
+      ['98', '98', '1', '1'],
+    ];
+    await analysis.writeRowsToParquet(raw, data.map((row) =>
+      Object.fromEntries(row.map((value, i) => [raw[i], value])),
+    ), rawPath);
+    edition.rowCount = data.length;
+    edition.codebookId = 'dictionary';
+    prisma.harmonizerCodebookVariable.findMany.mockResolvedValue([
+      { codebookId: 'dictionary', table: '', name: 'FOLIO', declaredType: 'integer', categories: [
+        { kind: 'value', code: '01', label: 'Yes' },
+        { kind: 'value', code: '02', label: 'No' },
+        { kind: 'missing', code: '99', label: 'Not specified' },
+      ] },
+      { codebookId: 'dictionary', table: '', name: 'EDAD', declaredType: 'integer', categories: [
+        { kind: 'range', code: '0-120' },
+        { kind: 'missing', code: '999' },
+      ] },
+    ]);
+    mappings[0].missingCodes = ['99'];
+
+    const view = await harmonizer.views.getDatasetHarmonized('ed1');
+    expect(view.rows.map(({ FOLIO, EDAD }) => [FOLIO, EDAD])).toEqual([
+      ['01', '34'], [' 99 ', null], [null, null], ['98', '98'],
+    ]);
+    expect(view.notSpecified).toEqual([[], ['FOLIO'], [], []]);
+
+    const csv = await harmonizer.exports.exportDataset('ed1', 'csv');
+    const chunks: Buffer[] = [];
+    if (Buffer.isBuffer(csv.body)) chunks.push(csv.body);
+    else for await (const chunk of csv.body) chunks.push(Buffer.from(chunk));
+    expect(Buffer.concat(chunks).toString()).toContain(' 99 ,,1,1\n,,1,1\n98,98,1,1\n');
+
+    const resource = await service.attachHarmonized('d1', { editionId: 'ed1' });
+    expect(resource.sourceMetadata).toMatchObject({
+      columns: expect.arrayContaining([
+        { name: 'FOLIO', type: 'VARCHAR', missingCodes: ['99'], missingCodesAreNull: false },
+        expected.columns[1],
+      ]),
+    });
+    const [parquet] = await analysis.runInternalQueries(
+      storage.resolvePath(resource.storageKey),
+      ['SELECT FOLIO, EDAD FROM data ORDER BY file_row_number'],
+    );
+    expect(parquet).toEqual([['01', '34'], [' 99 ', null], [null, null], ['98', '98']]);
+
+    const required = [
+      { column: 'FOLIO', valid: 2, unspecified: 1, notApplicable: 1 },
+      { column: 'EDAD', valid: 2, unspecified: 1, notApplicable: 1 },
+    ];
+    expect((await harmonizer.views.getDatasetQuality('ed1')).columns).toEqual(expect.arrayContaining(required));
+    prisma.resource.findFirst.mockResolvedValue(resource);
+    const templates = new AnalysisTemplatesService(service, analysis, {} as never);
+    expect((await templates.quality('d1', resource.id)).columns).toEqual(expect.arrayContaining(required));
+  });
+
   it('stores design, unit, the 999 code, the weight and the edition id', async () => {
     const { service } = await setup();
     const resource = (await service.attachHarmonized('d1', { editionId: 'ed1' })) as Record<string, unknown>;

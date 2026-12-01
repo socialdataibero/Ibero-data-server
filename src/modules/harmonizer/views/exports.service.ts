@@ -75,6 +75,7 @@ import {
 import { safeFileBase } from '../export-file.js';
 import { HarmonizerLookupService } from '../lookup.service.js';
 import { readAnalysis, unconfirmedTypeOf } from '../variables/variable-role.js';
+import type { CodebookVariableInfo } from '../codebook.js';
 
 /** Una edición lista para descargarse (ver `exportEdition`). */
 export interface ExportEdition {
@@ -169,7 +170,8 @@ export class ExportsService {
   async exportDataset(datasetId: string, fmt: string): Promise<ExportFile> {
     const format = this.assertExportFormat(fmt);
     const dataset = await this.lookup.getDataset(datasetId);
-    const edition = await this.exportEdition(dataset);
+    const dictionaries = await this.reader.dictionaries([dataset]);
+    const edition = await this.exportEdition(dataset, dictionaries.get(dataset.id));
     const file = {
       filename: `${safeFileBase(`harmonized_${dataset.name}_${dataset.year}`, 'harmonized')}.${format}`,
       contentType: EXPORT_CONTENT_TYPE[format],
@@ -228,12 +230,13 @@ export class ExportsService {
     const survey = await this.lookup.getSurvey(surveyId);
     const { wanted } = await this.reader.surveySelection(surveyId, variables);
     const datasets = await this.reader.surveyEditions(surveyId);
+    const dictionaries = await this.reader.dictionaries(datasets);
     // Se revisan todas las ediciones (un archivo que falta da 404 aunque no se pidan sus
     // variables), pero solo aportan filas las que tienen alguna de las variables elegidas.
     const wantedSet = new Set(wanted);
     const included: { edition: ExportEdition; columns: ExportColumn[] }[] = [];
     for (const { mappings, ...dataset } of datasets) {
-      const edition = await this.exportEdition(dataset, mappings);
+      const edition = await this.exportEdition(dataset, dictionaries.get(dataset.id), mappings);
       const columns = edition.columns.filter((c) => wantedSet.has(c.canon));
       if (columns.length > 0) included.push({ edition, columns });
     }
@@ -362,6 +365,7 @@ export class ExportsService {
    */
   private async exportEdition(
     dataset: EditionRecord,
+    dictionary?: Map<string, CodebookVariableInfo>,
     mappings?: EditionMapping[],
   ): Promise<ExportEdition> {
     const [used, path] = await Promise.all([
@@ -384,7 +388,7 @@ export class ExportsService {
           return [[m.canonicalVariable.name, codes] as const];
         }),
       ),
-      columns: editionColumns(dataset, used),
+      columns: editionColumns(dataset, used, dictionary),
     };
   }
 
@@ -486,6 +490,17 @@ export class ExportsService {
       where: { surveyId, name: { in: variables } },
       orderBy: { name: 'asc' },
     });
+    const needsFallback = (m: EditionMapping) =>
+      m.canonicalVariable.role == null && m.missingCodes.length > 0 && wanted.has(m.canonicalVariable.name);
+    const dictionaries = await this.reader.dictionaries(editions.filter((e) => e.mappings.some(needsFallback)));
+    const newlyRetained = new Map(editions.map((edition) => [
+      edition.id,
+      new Set(editionColumns(
+        edition,
+        edition.mappings.filter(needsFallback),
+        dictionaries.get(edition.id),
+      ).filter((c) => c.keepMissingCodes).map((c) => c.canon)),
+    ]));
     const sortedEntries = (json: unknown) =>
       json && typeof json === 'object' && !Array.isArray(json)
         ? Object.entries(json).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
@@ -514,6 +529,9 @@ export class ExportsService {
             m.role,
             // Only when there are some, so resources saved before they existed are not stale.
             ...(m.certaintyCodes.length > 0 ? [m.certaintyCodes] : []),
+            ...(needsFallback(m) && newlyRetained.get(e.id)?.has(m.canonicalVariable.name)
+              ? ['retained-missing-codes']
+              : []),
           ]),
       ]),
       canonicals: canonicals.map((c) => [
@@ -588,7 +606,7 @@ export class ExportsService {
         const codes = [
           ...new Set(others.flatMap((o) => o.codes.filter((code) => !own.has(code)))),
         ];
-        return c.keepMissingCodes && codes.length > 0
+        return codes.length > 0
           ? [{ column: c, others, codes }]
           : [];
       });
@@ -630,12 +648,15 @@ export class ExportsService {
       where: { surveyId, name: { in: headers } },
       select: { name: true, dataType: true, role: true },
     });
+    const coded = new Set(editions.flatMap((edition) => edition.columns
+      .filter((c) => c.keepMissingCodes && c.missingCodes.length > 0)
+      .map((c) => c.canon)));
     // A variable of codes (category, geographic…) with no confirmed type stays text, so `001`
     // is not downloaded as `1` (variables/variable-role.ts).
     const confirmedByName = new Map(
       confirmed.map((c) => [
         c.name,
-        (c.dataType as ValueType | null) ?? unconfirmedTypeOf(c.role),
+        coded.has(c.name) ? 'text' : (c.dataType as ValueType | null) ?? unconfirmedTypeOf(c.role),
       ]),
     );
 

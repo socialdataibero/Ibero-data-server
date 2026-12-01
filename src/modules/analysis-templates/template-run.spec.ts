@@ -6,8 +6,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { AnalysisService } from '../analysis/analysis.service.js';
 import { parseSourceMetadata, type SourceMetadata } from '../harmonizer/source-metadata.js';
 import { listTemplates } from './template-catalog.js';
+import { resourceQuality } from './resource-quality.js';
 import { templateMetadata, type VariableMetadata } from './template-metadata.js';
-import { runTemplate, type ResultRow, type TemplateRequest } from './template-run.js';
+import { planQueries, planTemplate, runTemplate, type ResultRow, type TemplateRequest } from './template-run.js';
 
 /**
  * The real validation case of the template proposal (annex B): the Census 2000 sample of
@@ -27,6 +28,24 @@ const metadata = templateMetadata(source)!;
 const analysis = new AnalysisService({ threads: '2' });
 const run = (request: TemplateRequest) =>
   runTemplate(request, metadata, (queries, filter) => analysis.runInternalQueries(PARQUET, queries, filter));
+
+it('reports all 1,449 unspecified indigenous-group responses from the Census Parquet', async () => {
+  const columns = await resourceQuality(source, [], undefined, (queries) =>
+    analysis.runInternalQueries(PARQUET, queries),
+  );
+  expect(columns.find((c) => c.column === 'PERETN')).toMatchObject({ unspecified: 1_449 });
+  expect(columns.find((c) => c.column === 'EDAD')).toMatchObject({ unspecified: 190 });
+});
+
+it.each([
+  { templateId: 'distribution', variable: 'ESCOLARIDAD', breakdowns: ['SEXO'] },
+  { templateId: 'proportion', conditions: ['PERETN'], breakdowns: ['SEXO'] },
+  { templateId: 'weighted_mean', measure: 'EDAD', breakdowns: ['HLENGUA'] },
+])('uses the same $templateId queries for the default and explicit exclusion', (request) => {
+  const queries = (input: TemplateRequest) =>
+    planQueries(planTemplate(input, metadata)).queries.map(({ sql }) => sql);
+  expect(queries(request)).toEqual(queries({ ...request, missing: 'exclude' }));
+});
 
 async function runSynthetic(
   view: string,
@@ -49,6 +68,29 @@ async function runSynthetic(
     instance.closeSync();
   }
 }
+
+it('uses only declared codes in the toggle and keeps the total-population proportion fixed', async () => {
+  const v: VariableMetadata = {
+    ...metadata,
+    design: 'census',
+    columns: [{ name: 'V', label: 'Variable', role: 'dichotomous', positiveValue: '1', missingCodes: ['99'] }],
+    fileColumns: ['V'],
+  };
+  const data = "SELECT unnest(['1', ' 99 ', '98', NULL]) AS V";
+  const proportion = { templateId: 'proportion', conditions: ['V'] };
+  const distribution = { templateId: 'distribution', variable: 'V' };
+  const [own, included, categories] = await Promise.all([
+    runSynthetic(data, proportion, v),
+    runSynthetic(data, { ...proportion, missing: 'include' }, v),
+    runSynthetic(data, { ...distribution, missing: 'include' }, v),
+  ]);
+  expect(own.rows[0]).toMatchObject({ num: 1, den: 2, den_total: 4 });
+  expect(included.rows[0]).toMatchObject({ num: 1, den: 3, den_total: 4 });
+  expect(categories.rows).toEqual(expect.arrayContaining([
+    expect.objectContaining({ corte_codigo: '99', num: 1, den: 3 }),
+    expect.objectContaining({ corte_codigo: '98', num: 1, den: 3 }),
+  ]));
+});
 
 describe('review fixes at the result boundary', () => {
   const request: TemplateRequest = { templateId: 'weighted_mean', measure: 'EDAD' };

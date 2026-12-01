@@ -9,6 +9,8 @@ import {
   type EditionRecord,
 } from '../editions/edition-reader.service.js';
 import { editionColumns } from '../editions/edition-reader.service.js';
+import type { CodebookVariableInfo } from '../codebook.js';
+import { qualitySql, readQuality } from '../column-quality.js';
 import {
   editionView,
   pageRows,
@@ -57,8 +59,9 @@ export class ViewsService {
     dataset: EditionRecord,
     mappings: EditionMapping[],
     page: ViewPage,
+    dictionary?: Map<string, CodebookVariableInfo>,
   ): Promise<{ columns: ExportColumn[]; rows: ViewRow[] }> {
-    const columns = editionColumns(dataset, mappings);
+    const columns = editionColumns(dataset, mappings, dictionary);
     if (columns.length === 0 || page.limit <= 0) return { columns, rows: [] };
     const [rows] = await this.analysisService.runInternalQueries(
       await this.files.rawPath(dataset),
@@ -70,11 +73,15 @@ export class ViewsService {
   async getDatasetHarmonized(datasetId: string, params: ViewPageParams = {}) {
     const dataset = await this.lookup.getDataset(datasetId);
     const page = viewPage(params);
-    const mappings = await this.reader.editionMappings(dataset.id);
+    const [mappings, dictionaries] = await Promise.all([
+      this.reader.editionMappings(dataset.id),
+      this.reader.dictionaries([dataset]),
+    ]);
     const { columns, rows } = await this.loadEditionPage(
       dataset,
       mappings,
       page,
+      dictionaries.get(dataset.id),
     );
     const view = editionView(columns, rows);
     return {
@@ -89,6 +96,22 @@ export class ViewsService {
       availableVariables: view.headers,
       selectedCount: view.headers.length,
     };
+  }
+
+  async getDatasetQuality(datasetId: string) {
+    const dataset = await this.lookup.getDataset(datasetId);
+    const mappings = await this.reader.editionMappings(dataset.id);
+    const columns = editionColumns(dataset, mappings).map((column) => ({
+      name: column.canon,
+      fileColumn: column.rawColumn,
+      missingCodes: column.missingCodes,
+    }));
+    if (columns.length === 0) return { columns: [] };
+    const [[row]] = await this.analysisService.runInternalQueries(
+      await this.files.rawPath(dataset),
+      [qualitySql(columns)],
+    );
+    return { columns: readQuality(columns, row) };
   }
 
   /**
@@ -110,6 +133,7 @@ export class ViewsService {
     const wantedSet = new Set(wanted);
 
     const datasets = await this.reader.surveyEditions(surveyId);
+    const dictionaries = await this.reader.dictionaries(datasets);
 
     let total = 0;
     const pages: SurveyViewPage[] = [];
@@ -130,7 +154,7 @@ export class ViewsService {
           ...(await this.loadEditionPage(dataset, used, {
             offset: start,
             limit: end - start,
-          })),
+          }, dictionaries.get(dataset.id))),
         });
       }
       total += dataset.rowCount;

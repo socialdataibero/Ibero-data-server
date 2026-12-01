@@ -145,14 +145,20 @@ export function roleTypeMismatch(
 }
 
 /**
- * Whether a variable keeps its «No especificado» codes in the views and downloads (D1 of the
- * templates plan): variables of codes do, so «no especificado» (the code) and «no aplica» (an
- * empty cell, `null`) stay apart. Measures and variables without a role turn the code into
- * `null`, so nobody averages a `999` (D13). Those roles are always text (`roleAllowsType`), so a
- * kept code never breaks the column's type.
+ * A confirmed role takes precedence. Older mappings can identify coded variables through
+ * a catalog, a categorical dictionary entry, or a confirmed text type.
  */
-export function keepsMissingCodes(role: string | null): boolean {
-  return isRole(role) && CODED_ROLES.includes(role);
+export function keepsMissingCodes(
+  variable: { role: string | null; dataType?: string | null; categories?: unknown },
+  dictionary: CodebookCategory[] = [],
+  sampleRole: string | null = null,
+): boolean {
+  if (isRole(variable.role)) return CODED_ROLES.includes(variable.role);
+  if (sampleRole) return false;
+  if (Array.isArray(variable.categories) && variable.categories.length > 0) return true;
+  if (dictionary.some((c) => c.kind === 'range')) return false;
+  return variable.dataType === 'text' ||
+    dictionary.some((c) => c.kind === 'value' || c.kind === 'catalog');
 }
 
 /** The type a variable is downloaded with when nobody confirmed one: codes stay text. */

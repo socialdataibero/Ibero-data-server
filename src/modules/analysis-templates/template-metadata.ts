@@ -121,7 +121,7 @@ const editionOf = (e: SourceMetadata['editions'][number]): TemplateEdition => ({
  * not one of them is `400 template_edition_unknown`. With `pickFirst` (to list the templates),
  * the first one is taken instead of asking.
  */
-function chooseEdition(
+export function chooseEdition(
   metadata: SourceMetadata,
   editionId: string | null | undefined,
   pickFirst: boolean,
@@ -147,6 +147,16 @@ function chooseEdition(
   });
 }
 
+export function editionRowFilter(metadata: SourceMetadata, edition: SourceMetadataEdition): string | null {
+  if (metadata.editions.length < 2 || edition.name === null || !metadata.columns.some((c) => c.name === '_dataset')) {
+    return null;
+  }
+  const year = edition.year !== null && metadata.columns.some((c) => c.name === '_year')
+    ? ` AND "_year" = ${Math.trunc(edition.year)}`
+    : '';
+  return `"_dataset" = ${lit(edition.name)}${year}`;
+}
+
 function column(
   c: SourceMetadataColumn,
   role: string,
@@ -163,7 +173,7 @@ function column(
     label: c.label ?? c.name,
     ...(categories && categories.length > 0 ? { categories } : {}),
     ...(missingCodes?.length ? { missingCodes } : {}),
-    ...(c.missingCodesAreNull && c.missingCount
+    ...(c.missingCount
       ? { missingCount: c.missingCount[edition.id] ?? 0 }
       : {}),
     ...(c.universe ? { universe: c.universe } : {}),
@@ -219,11 +229,6 @@ export function templateMetadata(
     }
   }
   const coverage = edition.coverage ?? metadata.total;
-  const hasOrigin = metadata.columns.some((c) => c.name === '_dataset');
-  const rowFilter =
-    metadata.editions.length > 1 && hasOrigin && edition.name !== null
-      ? `"_dataset" = ${lit(edition.name)}${edition.year !== null ? ` AND "_year" = ${Math.trunc(edition.year)}` : ''}`
-      : null;
   return {
     title: metadata.title ?? metadata.source ?? 'Fuente',
     source: metadata.source ?? metadata.title ?? '',
@@ -242,7 +247,7 @@ export function templateMetadata(
       edition.certainty && metadata.columns.some((c) => c.name === edition.certainty!.column)
         ? { column: edition.certainty.column, codes: edition.certainty.codes }
         : null,
-    rowFilter,
+    rowFilter: editionRowFilter(metadata, edition),
   };
 }
 

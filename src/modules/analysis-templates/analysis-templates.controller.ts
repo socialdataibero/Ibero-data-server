@@ -26,6 +26,16 @@ export class AnalysisTemplatesController {
     return this.templates.list(datasetId, resourceId, edition || undefined);
   }
 
+  @Get('resources/:resourceId/quality')
+  @OrgRoles(OrgRole.ADMIN, OrgRole.EDITOR, OrgRole.MEMBER)
+  quality(
+    @Param('datasetId') datasetId: string,
+    @Param('resourceId') resourceId: string,
+    @Query('edition') edition?: string,
+  ) {
+    return this.templates.quality(datasetId, resourceId, edition || undefined);
+  }
+
   @Post('analyses/templates/preview')
   @HttpCode(HttpStatus.OK)
   @OrgRoles(OrgRole.ADMIN, OrgRole.EDITOR, OrgRole.MEMBER)

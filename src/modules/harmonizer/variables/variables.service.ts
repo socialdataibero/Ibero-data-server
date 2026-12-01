@@ -190,7 +190,7 @@ export class VariablesService {
             year: m.dataset.year,
             column: m.sourceColumn,
             missingCodes: m.missingCodes,
-            keepMissingCodes: keepsMissingCodes(v.role),
+            keepMissingCodes: keepsMissingCodes(v, info?.categories, m.role),
             valueMap: Object.fromEntries(toValueMap(m.valueMap)),
             profile: profiles.get(m.datasetId)?.get(m.sourceColumn) ?? {
               values: [],

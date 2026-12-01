@@ -1,4 +1,5 @@
 import { quoteIdent } from '../analysis/recipe.js';
+import { matchesCodesSql } from '../harmonizer/column-checks.js';
 import type { AgeCut } from '../harmonizer/variables/variable-role.js';
 import type { VariableMetadataColumn } from './template-metadata.js';
 
@@ -17,7 +18,11 @@ export function cutColumn(
 ): VariableMetadataColumn {
   let name = `${measure.name}__grupos`;
   while (names.includes(name)) name += '_';
-  const value = `CAST(${quoteIdent(measure.name)} AS DOUBLE)`;
+  const column = quoteIdent(measure.name);
+  const value = `CAST(${column} AS DOUBLE)`;
+  const omitted = measure.missingCodes?.length
+    ? `${column} IS NULL OR ${matchesCodesSql(column, measure.missingCodes)}`
+    : `${column} IS NULL`;
   const whens = cuts.map(
     (c, i) => `WHEN ${value} >= ${Number(c.from)}${c.to === null ? '' : ` AND ${value} <= ${Number(c.to)}`} THEN ${lit(String(i))}`,
   );
@@ -26,7 +31,7 @@ export function cutColumn(
     role: 'ordinal',
     label: `${measure.label} (grupos)`,
     cutFrom: measure.name,
-    expression: `(CASE WHEN ${quoteIdent(measure.name)} IS NULL THEN NULL ${whens.join(' ')} ELSE ${lit(OUTSIDE)} END)`,
+    expression: `(CASE WHEN ${omitted} THEN NULL ${whens.join(' ')} ELSE ${lit(OUTSIDE)} END)`,
     categories: [
       ...cuts.map((c, i) => ({ code: String(i), label: c.label })),
       { code: OUTSIDE, label: 'Fuera de los grupos' },

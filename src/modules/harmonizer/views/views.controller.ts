@@ -105,6 +105,15 @@ export class ViewsController {
     sendExportFile(res, await this.exports.exportDataset(datasetId, fmt));
   }
 
+  @Get('datasets/:datasetId/harmonized/quality')
+  async datasetQuality(
+    @Param('datasetId') datasetId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    await this.access.assertCanReadDataset(user, datasetId);
+    return this.views.getDatasetQuality(datasetId);
+  }
+
   @Post('datasets/:datasetId/harmonized.:fmt/download')
   async prepareDatasetExport(
     @Param('datasetId') datasetId: string,

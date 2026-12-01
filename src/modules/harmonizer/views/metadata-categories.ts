@@ -77,5 +77,6 @@ export function variableCategories(
       .sort((a, b) => byCode(a.code, b.code));
     for (const v of extra) add(v.code, v.label);
   }
+  for (const code of missingCodes) add(code, dataLabel(code));
   return [...out.values()];
 }

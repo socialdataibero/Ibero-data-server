@@ -7,6 +7,7 @@ import { listTemplates } from './template-catalog.js';
 import { runTemplate, type TemplateRequest } from './template-run.js';
 import { templateTable } from './template-table.js';
 import { AnalysesService, type TemplateAnalysisMeta } from '../analyses/analyses.service.js';
+import { resourceQuality } from './resource-quality.js';
 
 @Injectable()
 export class AnalysisTemplatesService {
@@ -35,6 +36,17 @@ export class AnalysisTemplatesService {
       editions: metadata?.editions ?? [],
       templates: listTemplates(metadata),
     };
+  }
+
+  async quality(datasetId: string, resourceId: string, editionId?: string) {
+    const resource = await this.resources.findOne(datasetId, resourceId);
+    const path = await this.resources.resolveFilePath(datasetId, resourceId);
+    const metadata = parseSourceMetadata(resource.sourceMetadata);
+    const schema = metadata?.columns.length ? [] : await this.analysis.describeSchema(path);
+    const columns = await resourceQuality(metadata, schema, editionId, (queries) =>
+      this.analysis.runInternalQueries(path, queries),
+    );
+    return { columns };
   }
 
   /** Runs a template over a resource without saving anything. */

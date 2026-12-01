@@ -1,5 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { quoteIdent } from '../analysis/recipe.js';
+import { jsTrimNullableSql, matchesCodesSql } from '../harmonizer/column-checks.js';
 import {
   ratioEstimatesSql,
   readRatioEstimates,
@@ -132,7 +133,7 @@ function bad(code: string, message: string, params?: Record<string, unknown>): n
 /** `col NOT IN (missing codes)`, or nothing when there are none or they are included. */
 function notMissing(column: VariableMetadataColumn, include: boolean): string {
   const codes = column.missingCodes ?? [];
-  return include || codes.length === 0 ? '' : ` AND ${code(column)} NOT IN (${codes.map(lit).join(', ')})`;
+  return include || codes.length === 0 ? '' : ` AND NOT (${matchesCodesSql(valueSql(column), codes)})`;
 }
 
 /** The universe rule of `column` as SQL (`EDAD >= 15`, false without a value), or `null`. */
@@ -340,7 +341,7 @@ function ratioSetsOf(plan: Plan, split: VariableMetadataColumn[]): RatioSet[] {
   if (plan.template.id === 'proportion') {
     return plan.conditions.flatMap((c) => {
       const rule = ruleSql(c);
-      const y = `${rule ? `${rule} AND ` : ''}${code(c)} = ${lit(c.positiveValue!)}`;
+      const y = `${rule ? `${rule} AND ` : ''}${code(c)} = ${lit(c.positiveValue!)}${notMissing(c, false)}`;
       const den = `${inUniverse(c)}${notMissing(c, plan.include)}`;
       return [
         both(`own:${c.name}`, { source: 'data', y, x: den, cases: y }),
@@ -366,7 +367,7 @@ function isMissingSql(column: VariableMetadataColumn): string {
   const rule = ruleSql(column);
   return codes.length === 0
     ? 'false'
-    : `${code(column)} IN (${codes.map(lit).join(', ')})${rule ? ` AND ${rule}` : ''}`;
+    : `${matchesCodesSql(valueSql(column), codes)}${rule ? ` AND ${rule}` : ''}`;
 }
 
 /** The queries to run for a plan, in order (`AnalysisService.runInternalQueries`). */
@@ -374,13 +375,17 @@ export function planQueries(plan: Plan): { sets: RatioSet[]; queries: PlannedQue
   if (plan.template.id === 'distribution') {
     const v = plan.variable!;
     const domains = plan.group ? [plan.group, ...plan.breakdowns] : plan.breakdowns;
+    const missing = isMissingSql(v);
+    const category = plan.include && v.missingCodes?.length
+      ? `CASE WHEN ${missing} THEN ${jsTrimNullableSql(code(v))} ELSE ${code(v)} END`
+      : code(v);
     const query: PlannedQuery = {
       sql: distributionEstimatesSql({
         ...plan.design,
         keys: domains.map(groupKeySql),
         breakdownCount: plan.breakdowns.length,
-        category: `CASE WHEN ${inUniverse(v)}${notMissing(v, plan.include)} THEN ${code(v)} END`,
-        missing: isMissingSql(v),
+        category: `CASE WHEN ${inUniverse(v)}${notMissing(v, plan.include)} THEN ${category} END`,
+        missing,
       }),
       read: (rows) => readDistribution(plan, domains, rows),
     };

@@ -40,7 +40,7 @@ export function createHarmonizerServices(
     surveys,
     profiles,
   );
-  const reader = new EditionReaderService(prisma);
+  const reader = new EditionReaderService(prisma, codebooks);
   const types = new MappingTypesService(prisma, analysis, files);
   const variables = new VariablesService(
     prisma,
