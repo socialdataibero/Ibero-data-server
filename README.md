@@ -560,11 +560,11 @@ Concepts:
 - **Mapping**: "column `edad1` of this edition is canonical `edad`".
 - **Dictionary** (called `codebook` in the API): what each column of a file means and what each of its codes means, for example an INEGI census descriptor. It belongs to a survey and can describe many editions.
 
-Every harmonizer endpoint needs a session. Any logged-in user can read every survey. Each survey belongs to an organization (`organizationId`), and only the sysadmin or an `ADMIN`/`EDITOR` of that organization can change the survey or anything under it (editions, uploads, mappings, variables, recoding, reviews, dictionaries); anyone else gets `403 survey_not_editable`. Surveys created before ownership existed have no organization, so only the sysadmin can change them. The one exception to the session is `GET /harmonizer/downloads/:token` (see [Direct downloads](#direct-downloads)).
+Every harmonizer endpoint needs a session. A user reads the surveys of the organizations they belong to and the surveys without organization; the sysadmin reads every survey. Reading another organization's survey, or anything under it, returns `404` as if it did not exist. Each survey belongs to an organization (`organizationId`), and only the sysadmin or an `ADMIN`/`EDITOR` of that organization can change the survey or anything under it (editions, uploads, mappings, variables, recoding, reviews, dictionaries); anyone else gets `403 survey_not_editable`. Surveys created before ownership existed have no organization, so only the sysadmin can change them. The one exception to the session is `GET /harmonizer/downloads/:token` (see [Direct downloads](#direct-downloads)).
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `GET` | `/harmonizer/surveys` | List with editions and mapping progress. Ordered by name. `limit`, `offset`. |
+| `GET` | `/harmonizer/surveys` | List with editions and mapping progress. `q`, `organizationId`, `status`, `sort`, `limit`, `offset`. See [Listing surveys](#listing-surveys). |
 | `POST` | `/harmonizer/surveys` | Create: `{ name, description?, organizationId }`. Only the sysadmin or an `ADMIN`/`EDITOR` of that organization. |
 | `GET` | `/harmonizer/surveys/:surveyId` | One survey. |
 | `PATCH` | `/harmonizer/surveys/:surveyId` | Change `name`, `description` and/or `shortName`. |
@@ -611,6 +611,18 @@ Every harmonizer endpoint needs a session. Any logged-in user can read every sur
 - Renaming a survey does not change its editions, canonical variables or mappings.
 - Deleting a survey also deletes its editions, their stored Parquet files, their mappings and its canonical variables. A missing survey returns `404 survey_not_found`.
 - If the file of any of its editions cannot be removed, nothing is deleted and the survey returns `409 harmonizer_file_in_use`, naming that edition. See [Deleting an edition](#deleting-an-edition).
+
+### Listing surveys
+
+`GET /harmonizer/surveys` returns `{ total, items, organizations }`, only with the surveys the caller can read.
+
+- Each item is `{ id, name, description, shortName, organizationId, organization, datasets }`. `organization` is `{ id, name }`, or `null` for a survey without organization, so a sysadmin who is not a member still sees whose survey it is. `datasets` are its editions ordered by year, then upload: `{ id, name, year, rowCount, mappedColumns, totalColumns }`.
+- `q` searches, ignoring case, the survey's name, description, short name and organization name, and the names of its editions. A four-digit `q` also finds the surveys with an edition of that year.
+- `organizationId` keeps the surveys of the organizations it lists, separated by commas; `none` in the list stands for the surveys without organization.
+- `status` keeps the surveys in any of the mapping states it lists, separated by commas: `unmapped` (an edition has no mapped column), `partial` (no edition is unmapped, but one maps only some of its columns), `complete` (it has editions and each maps all its columns) or `empty` (no editions). A survey is in exactly one, the first that applies in that order, which is also the summary the web app shows on each survey.
+- `sort` is `name-asc` (default), `name-desc`, `recent` (the survey whose newest edition was uploaded last first; a survey without editions counts from its creation) or `editions-desc` (most editions first, then by name).
+- An unknown `status` value is ignored and an unknown `sort` is `name-asc`, as in the other lists. The values of one parameter combine with OR, different parameters with AND, and `total` counts what they keep.
+- `organizations` lists the owners of every survey the caller can read, whatever `q`, `organizationId` and `status` say, for the filter of the list: `{ id, name, surveys }` by name, plus `{ id: null, name: null, surveys }` last when some surveys have no organization.
 
 ### Deleting an edition
 

@@ -35,11 +35,19 @@ export class SurveysController {
     @CurrentUser() user: AuthenticatedUser,
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
+    @Query('q') q?: string,
+    @Query('organizationId') organizationId?: string,
+    @Query('status') status?: string,
+    @Query('sort') sort?: string,
   ) {
     return this.surveys.listSurveys({
       limit: limit !== undefined ? Number(limit) : undefined,
       offset: offset !== undefined ? Number(offset) : undefined,
       where: this.access.readableWhere(user),
+      q,
+      organizationId,
+      status,
+      sort,
     });
   }
 

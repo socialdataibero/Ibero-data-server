@@ -27,7 +27,23 @@ export interface SurveySummary {
   shortName: string | null;
   /** Owner (SDI-91); null on surveys created before ownership existed. */
   organizationId: string | null;
+  /** The owner's name too, so a reader who is not a member still sees whose survey it is. */
+  organization: { id: string; name: string } | null;
   datasets: SurveyDatasetSummary[];
+}
+
+/** An organization that owns readable surveys, for the list's filter; `id: null` = no organization. */
+export interface SurveyOrganizationOption {
+  id: string | null;
+  name: string | null;
+  surveys: number;
+}
+
+export interface SurveyList {
+  total: number;
+  items: SurveySummary[];
+  /** Every owner among the surveys the caller may read, whatever the other filters. */
+  organizations: SurveyOrganizationOption[];
 }
 
 export interface ListSurveysParams {
@@ -35,6 +51,14 @@ export interface ListSurveysParams {
   offset?: number;
   /** Limits the list to the surveys the caller may read (SurveyAccessService.readableWhere). */
   where?: Prisma.HarmonizerSurveyWhereInput;
+  /** Free-text search (survey-list.ts: surveySearchWhere). */
+  q?: string;
+  /** Comma-separated organization ids; `none` stands for the surveys without one. */
+  organizationId?: string;
+  /** Comma-separated `unmapped`, `partial`, `complete`, `empty`; anything else filters nothing. */
+  status?: string;
+  /** `name-asc` (default), `name-desc`, `recent` or `editions-desc`. */
+  sort?: string;
 }
 
 export interface DatasetInfo {
