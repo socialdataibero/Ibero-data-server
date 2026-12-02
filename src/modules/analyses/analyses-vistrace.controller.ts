@@ -1,4 +1,4 @@
-import { Body, Controller, Param, Post, Put, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Headers, Param, Post, Put, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { OrgRole } from '@prisma/client';
@@ -8,7 +8,7 @@ import { OrgRoles } from '../../shared/decorators/org-roles.decorator.js';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/jwt-payload.interface.js';
 import { PublishTokenGuard } from '../handoff/publish-token.guard.js';
-import { EditVersionService } from '../../shared/edit-version/edit-version.service.js';
+import { EditVersionService, parseIfMatch } from '../../shared/edit-version/edit-version.service.js';
 import { AnalysesService } from './analyses.service.js';
 import { SaveVistraceAnalysisDto } from './dto/save-vistrace-analysis.dto.js';
 
@@ -42,9 +42,10 @@ export class AnalysesVistraceController {
     @Param('analysisId') analysisId: string,
     @Body() dto: SaveVistraceAnalysisDto,
     @UploadedFile() file: Express.Multer.File | undefined,
+    @Headers('if-match') ifMatch?: string,
   ) {
     // Bump the edit version so Ibero pages opened before this publish get 409 instead of overwriting it.
-    await this.editVersions.claim('analyses', analysisId, undefined, { column: 'datasetId', value: datasetId });
+    await this.editVersions.claim('analyses', analysisId, parseIfMatch(ifMatch), { column: 'datasetId', value: datasetId });
     return this.analysesService.updateFromVistrace(datasetId, analysisId, dto, file);
   }
 }

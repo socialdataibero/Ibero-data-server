@@ -14,6 +14,7 @@ export interface IberoContext {
   resourceId?: string;
   resourceName?: string;
   analysisId?: string;
+  analysisEditVersion?: number;
   analysisTitle?: string;
   analysisSlug?: string;
   analysisFolder?: string;

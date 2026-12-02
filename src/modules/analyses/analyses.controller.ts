@@ -122,6 +122,7 @@ export class AnalysesController {
           tables: recipe.tables.map((t) => ({ ...t, downloadUrl: resourceDownloadUrl(t.resourceId) })),
         },
         { ...context, resourceId: analysis.sourceResourceId, analysisId: analysis.id,
+          analysisEditVersion: analysis.editVersion,
           analysisTitle: analysis.title,
           analysisSlug: analysis.slug,
           analysisFolder: analysis.folder,
