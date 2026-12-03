@@ -119,6 +119,7 @@ export class AnalysesController {
         user,
         {
           state: recipe.state,
+          resultNodeId: recipe.resultNodeId,
           tables: recipe.tables.map((t) => ({ ...t, downloadUrl: resourceDownloadUrl(t.resourceId) })),
         },
         { ...context, resourceId: analysis.sourceResourceId, analysisId: analysis.id,

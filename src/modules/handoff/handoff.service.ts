@@ -34,6 +34,7 @@ export interface CanvasTable {
 export interface CanvasHandoff {
   state: Record<string, unknown>;
   tables: CanvasTable[];
+  resultNodeId?: string;
 }
 
 export interface HandoffPayload {
