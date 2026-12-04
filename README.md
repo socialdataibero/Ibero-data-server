@@ -141,6 +141,8 @@ CORS is open to every origin. The `Content-Disposition` header is exposed so the
 - Unexpected errors return `500` with `code: "internal_error"` and are logged.
 - When two requests race on the same record (for example, the same `DELETE` sent twice at once), the one whose write no longer finds the record returns `404` instead of `500`. Its `code` is the same one the endpoint uses for a missing record (`harmonizer_dataset_not_found`, `survey_not_found`, `dataset_not_found`, `resource_not_found`, `analysis_not_found`, `organization_not_found`, `canonical_variable_not_found`), or `not_found` for other records. The `message` is "The record no longer exists. Another request may have deleted it at the same time." The global exception filter does this for Prisma's `P2025` error and logs it as a warning.
 
+**API description.** With `API_DOCS_ENABLED=true`, `/docs` serves an OpenAPI description (`/docs/json` for the JSON). It is generated from the code (`src/docs.ts`): request schemas from the DTOs, each route's security from the guards that run on it (`session` for `JwtAuthGuard`, `download` or `session` for `DownloadTokenGuard`, `publish` for `PublishTokenGuard`, none for public routes), and every route answers errors with `ErrorResponse`, the shape above. The tus routes are described by hand in `harmonizer/import/tus.openapi.ts`. Business rules and error codes stay in this README.
+
 **Validation.** Request bodies are validated with class-validator. Properties that are not declared in the DTO are stripped silently.
 
 **Pagination.** List endpoints that paginate accept `limit` and `offset` and return `{ total, items }`. Unless stated otherwise, `limit` defaults to 100 and is clamped to 1–200.
