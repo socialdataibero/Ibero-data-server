@@ -84,6 +84,7 @@ npm run start:worker
 | `PORT` | No | `3000` | HTTP port. |
 | `API_BASE_URL` | Yes | `http://localhost:3000` | Public URL of this API. Used to build download links sent to vistrace. |
 | `VISTRACE_URL` | Yes | `http://localhost:4201` | Base URL of vistrace for handoff links. |
+| `API_DOCS_ENABLED` | No | `true` | `true` serves the OpenAPI description: the interactive page at `/docs` and the JSON at `/docs/json`. Any other value or unset turns both off (`404`). The schemas come from the `@nestjs/swagger` compiler plugin (`nest-cli.json`), so they exist only in builds made by `nest build` / `nest start`. |
 | `SEED_ADMIN_EMAIL` | No | `admin@ibero.mx` | Sysadmin created by the seed. |
 | `SEED_ADMIN_PASSWORD` | No | `password123` | Sysadmin password. Change it outside local development. |
 | `SEED_ADMIN_NAME` | No | `Admin Ibero` | Sysadmin display name. |

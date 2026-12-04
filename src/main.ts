@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module.js';
+import { setupDocs } from './docs.js';
 import { HttpExceptionFilter } from './shared/filters/http-exception.filter.js';
 
 async function bootstrap() {
@@ -19,6 +20,7 @@ async function bootstrap() {
   app.enableCors({ exposedHeaders: ['Content-Disposition'] });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.useGlobalFilters(new HttpExceptionFilter());
+  setupDocs(app);
   await app.listen(process.env.PORT ?? 3000);
 }
 await bootstrap();
