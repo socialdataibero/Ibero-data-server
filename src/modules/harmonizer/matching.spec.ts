@@ -3,6 +3,7 @@ import {
   matchByName,
   normalize,
   parseVariables,
+  selectVariables,
 } from './matching.js';
 
 describe('harmonizer: normalize', () => {
@@ -92,5 +93,38 @@ describe('harmonizer: asciiFold', () => {
   it('pliega a ASCII para Content-Disposition', () => {
     expect(asciiFold('Socioeconómica')).toBe('Socioeconomica');
     expect(asciiFold('Alimentación ñ')).toBe('Alimentacion n');
+  });
+});
+
+describe('harmonizer: selectVariables', () => {
+  const available = ['EDAD', 'ENT', 'SEXO'];
+
+  it('sin variables ni hidden: todas, y selected vacío', () => {
+    expect(selectVariables(available, undefined, undefined)).toEqual({ selected: [], wanted: available });
+  });
+
+  it('variables elige, en el orden de available (H-14), e ignora nombres desconocidos', () => {
+    expect(selectVariables(available, ['SEXO', 'EDAD', 'otra'], undefined)).toEqual({
+      selected: ['EDAD', 'SEXO'],
+      wanted: ['EDAD', 'SEXO'],
+    });
+  });
+
+  it('hidden quita variables de todas', () => {
+    expect(selectVariables(available, undefined, ['ENT', 'otra'])).toEqual({
+      selected: ['EDAD', 'SEXO'],
+      wanted: ['EDAD', 'SEXO'],
+    });
+  });
+
+  it('con las dos, hidden quita de las elegidas', () => {
+    expect(selectVariables(available, ['EDAD', 'ENT'], 'ENT')).toEqual({
+      selected: ['EDAD'],
+      wanted: ['EDAD'],
+    });
+  });
+
+  it('ocultar todas deja la vista vacía', () => {
+    expect(selectVariables(available, undefined, available).wanted).toEqual([]);
   });
 });

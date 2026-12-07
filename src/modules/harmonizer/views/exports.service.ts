@@ -224,11 +224,11 @@ export class ExportsService {
     surveyId: string,
     fmt: string,
     variables: string | string[] | undefined,
-    options: { forResource?: boolean } = {},
+    options: { forResource?: boolean; hidden?: string | string[] } = {},
   ): Promise<ExportFile> {
     const format = this.assertExportFormat(fmt);
     const survey = await this.lookup.getSurvey(surveyId);
-    const { wanted } = await this.reader.surveySelection(surveyId, variables);
+    const { wanted } = await this.reader.surveySelection(surveyId, variables, options.hidden);
     const datasets = await this.reader.surveyEditions(surveyId);
     const dictionaries = await this.reader.dictionaries(datasets);
     // Se revisan todas las ediciones (un archivo que falta da 404 aunque no se pidan sus

@@ -80,3 +80,22 @@ export function parseVariables(raw: string | string[] | undefined): string[] {
   }
   return out;
 }
+
+/**
+ * Las variables de una vista por encuesta, en el orden de `available` (alfabético, H-14).
+ * `variables` elige cuáles entran (sin ella, todas) y `hidden` quita algunas: con muchas
+ * variables, la web manda la lista más corta de las dos. Los nombres que no están en
+ * `available` se ignoran. `selected` es lo que se pidió (vacío si no se pidió nada).
+ */
+export function selectVariables(
+  available: string[],
+  variables: string | string[] | undefined,
+  hidden: string | string[] | undefined,
+): { selected: string[]; wanted: string[] } {
+  const requested = new Set(parseVariables(variables));
+  const hide = new Set(parseVariables(hidden));
+  const wanted = available.filter(
+    (v) => (requested.size === 0 || requested.has(v)) && !hide.has(v),
+  );
+  return { selected: requested.size > 0 || hide.size > 0 ? wanted : [], wanted };
+}

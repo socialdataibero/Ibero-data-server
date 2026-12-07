@@ -123,12 +123,14 @@ export class ViewsService {
     surveyId: string,
     variables: string | string[] | undefined,
     params: ViewPageParams = {},
+    hidden?: string | string[],
   ) {
     const survey = await this.lookup.getSurvey(surveyId);
     const page = viewPage(params);
     const { available, selected, wanted } = await this.reader.surveySelection(
       surveyId,
       variables,
+      hidden,
     );
     const wantedSet = new Set(wanted);
 
@@ -161,10 +163,12 @@ export class ViewsService {
     }
     const view = surveyView(pages, wanted);
 
-    // Variables de la vista cuyos códigos difieren entre ediciones y nadie ha revisado (SDI-50).
+    // Variables de la encuesta cuyos códigos difieren entre ediciones y nadie ha revisado
+    // (SDI-50). Se calculan sobre todas las de la vista, no solo las elegidas, para que la web
+    // pueda avisar también de las que el usuario ocultó.
     const wantedVariables =
       await this.prisma.harmonizerCanonicalVariable.findMany({
-        where: { surveyId, name: { in: wanted } },
+        where: { surveyId, name: { in: available } },
         orderBy: { name: 'asc' },
         select: { id: true, name: true, reviewedSignature: true },
       });

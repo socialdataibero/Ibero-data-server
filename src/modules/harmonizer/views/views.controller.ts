@@ -42,12 +42,14 @@ export class ViewsController {
     @Query('variables') variables?: string | string[],
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
+    @Query('hidden') hidden?: string | string[],
   ) {
     await this.access.assertCanReadSurvey(user, surveyId);
     return this.views.getSurveyHarmonized(
       surveyId,
       variables,
       pageParams(limit, offset),
+      hidden,
     );
   }
 
@@ -57,12 +59,13 @@ export class ViewsController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('fmt') fmt: string,
     @Query('variables') variables: string | string[] | undefined,
+    @Query('hidden') hidden: string | string[] | undefined,
     @Res() res: Response,
   ) {
     await this.access.assertCanReadSurvey(user, surveyId);
     sendExportFile(
       res,
-      await this.exports.exportSurvey(surveyId, fmt, variables),
+      await this.exports.exportSurvey(surveyId, fmt, variables, { hidden }),
     );
   }
 
@@ -73,10 +76,11 @@ export class ViewsController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('fmt') fmt: string,
     @Query('variables') variables: string | string[] | undefined,
+    @Query('hidden') hidden: string | string[] | undefined,
   ) {
     await this.access.assertCanReadSurvey(user, surveyId);
     return this.downloads.register(
-      await this.exports.exportSurvey(surveyId, fmt, variables),
+      await this.exports.exportSurvey(surveyId, fmt, variables, { hidden }),
     );
   }
 

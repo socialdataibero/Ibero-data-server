@@ -142,16 +142,20 @@ export class ResourcesService {
    * changes to the editions or their mappings do not change it.
    */
   async attachHarmonized(datasetId: string, dto: AttachHarmonizedDto) {
-    if (Boolean(dto.editionId) === Boolean(dto.surveyId) || (dto.editionId && dto.variables)) {
+    if (
+      Boolean(dto.editionId) === Boolean(dto.surveyId) ||
+      (dto.editionId && (dto.variables || dto.hidden))
+    ) {
       throw new BadRequestException({
         code: 'harmonized_source_invalid',
-        message: 'Send editionId, or surveyId with optional variables.',
+        message: 'Send editionId, or surveyId with optional variables and hidden.',
       });
     }
     const file = dto.editionId
       ? await this.harmonizerExports.exportDataset(dto.editionId, 'parquet')
       : await this.harmonizerExports.exportSurvey(dto.surveyId!, 'parquet', dto.variables, {
           forResource: true,
+          hidden: dto.hidden,
         });
     const size = file.size ?? (Buffer.isBuffer(file.body) ? file.body.length : 0);
     const body = Buffer.isBuffer(file.body) ? Readable.from([file.body]) : file.body;
