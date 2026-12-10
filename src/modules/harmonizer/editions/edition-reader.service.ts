@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { parseVariables } from '../matching.js';
+import { selectVariables } from '../matching.js';
 import type { CatalogCategory } from '../comparison.js';
 import { exportColumns, type ExportColumn } from '../harmonized-export.js';
 import { keepsMissingCodes } from '../variables/variable-role.js';
@@ -137,14 +137,12 @@ export class EditionReaderService {
   async surveySelection(
     surveyId: string,
     variables: string | string[] | undefined,
+    hidden?: string | string[],
   ) {
     const available = await this.availableVariables(surveyId);
     // Orden fijo (el alfabético de `available`), sin importar cómo vengan en la URL, para que
     // las columnas no cambien de posición entre descargas (H-14). Se descartan nombres que no
     // son variables mapeadas de la encuesta.
-    const requested = new Set(parseVariables(variables));
-    const selected = available.filter((v) => requested.has(v));
-    const wanted = requested.size > 0 ? selected : available;
-    return { available, selected, wanted };
+    return { available, ...selectVariables(available, variables, hidden) };
   }
 }

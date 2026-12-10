@@ -15,4 +15,10 @@ export class AttachHarmonizedDto {
   @IsArray({ message: 'variables must be a list.' })
   @IsString({ each: true, message: 'variables can only contain strings.' })
   variables?: string[];
+
+  /** Canonical variables to leave out, as `hidden` in its download. */
+  @IsOptional()
+  @IsArray({ message: 'hidden must be a list.' })
+  @IsString({ each: true, message: 'hidden can only contain strings.' })
+  hidden?: string[];
 }

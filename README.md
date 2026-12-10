@@ -286,7 +286,7 @@ Upload rules:
 
 ### From the harmonizer
 
-`POST .../resources/from-harmonizer` takes `{ editionId }` (one edition) or `{ surveyId, variables? }` (the survey view, `variables` as in its download) and saves that harmonized view as a Parquet resource of the dataset. Anything else returns `400 harmonized_source_invalid`.
+`POST .../resources/from-harmonizer` takes `{ editionId }` (one edition) or `{ surveyId, variables?, hidden? }` (the survey view, `variables` and `hidden` as in its download) and saves that harmonized view as a Parquet resource of the dataset. Anything else returns `400 harmonized_source_invalid`.
 
 - The file is exactly the Parquet of `GET /harmonizer/datasets/:editionId/harmonized.parquet` or `GET /harmonizer/surveys/:surveyId/harmonized.parquet`, with the same filename (see [Harmonized views](#harmonized-views)). Its errors come back as they are (`404 harmonizer_dataset_not_found`, `400 harmonized_view_empty`, `409 value_type_mismatch`, …).
 - **One meaning per code.** In a survey view, a variable that keeps its "not specified" codes ([Harmonized views](#harmonized-views)) cannot have a code that is "not specified" in one edition and a valid value in another, after the recoding (for example `9` "No especificado" in 2015 and `9` "Nueve meses" in 2020): the resource keeps one list of codes per column, so it would call valid answers "not specified". That returns `409 missing_code_conflict` with `params: { variable, code, missingIn: { name, year }, validIn: { name, year } }` (the first one found, in the order of the editions), and nothing is saved. The fix is to recode the code in one of the editions ([Recoding](#recoding)). Valid values are those in the edition's data, not in its dictionary. The downloads of the same view are not stopped.
@@ -599,9 +599,9 @@ Every harmonizer endpoint needs a session. A user reads the surveys of the organ
 | `PUT` | `/harmonizer/surveys/:surveyId/variables/:variableId/recoding` | Save the catalog of the variable and the recoding of its editions. |
 | `PUT` | `/harmonizer/surveys/:surveyId/variables/:variableId/analysis` | How the variable is used in analysis: role, universe, "yes" code, level, unit and groups. See [Use in analysis](#use-in-analysis). |
 | `GET` | `/harmonizer/surveys/:surveyId/catalog.csv` | Catalog of categories of every variable that has one. |
-| `GET` | `/harmonizer/surveys/:surveyId/harmonized` | Harmonized view of all editions, one page at a time (`limit`, `offset`). Optional `variables`. |
+| `GET` | `/harmonizer/surveys/:surveyId/harmonized` | Harmonized view of all editions, one page at a time (`limit`, `offset`). Optional `variables` and `hidden`. |
 | `GET` | `/harmonizer/surveys/:surveyId/harmonized.csv` | Same, as CSV. Also `.parquet`. |
-| `POST` | `/harmonizer/surveys/:surveyId/harmonized.csv/download` | Prepare the survey's CSV for a direct download. Also `.parquet`. Optional `variables`. |
+| `POST` | `/harmonizer/surveys/:surveyId/harmonized.csv/download` | Prepare the survey's CSV for a direct download. Also `.parquet`. Optional `variables` and `hidden`. |
 | `GET` | `/harmonizer/downloads/:token` | A prepared download. No session. |
 
 ### Surveys
@@ -888,6 +888,7 @@ Edition view:
 Survey view:
 
 - `variables` picks the canonical variables to include. Repeat it for several (`?variables=edad&variables=sexo`). Commas are not separators, because a canonical name can contain one (report H-13). Without it, the view includes every canonical variable that has at least one mapping.
+- `hidden` leaves canonical variables out, repeated the same way (`?hidden=ent&hidden=mun`). With many variables, a client sends whichever list is shorter, so the URL stays small: hiding 1 of 570 is one `hidden`, not 569 `variables`. With both, `hidden` removes from the variables picked by `variables`. Unknown names are ignored. Hiding every variable gives an empty view. The JSON `selected` is the resulting list when `variables` or `hidden` was sent, and `[]` otherwise.
 - Columns always come in alphabetical order, whatever order `variables` uses, so their positions do not change between downloads (report H-14). Names that are not mapped canonical variables of the survey are ignored; if none is valid, the view is empty.
 - Editions are stacked by year, then by upload time.
 - Every row gets `_dataset` (edition name), `_year` and `_row`. `_row` is the record number in the uploaded file, starting at 1 with the first row after the header. It counts records, not lines, so a value with a line break does not shift it.
@@ -895,7 +896,7 @@ Survey view:
 - A variable that an edition does not have is missing from that edition's rows.
 - Missing values keep the codes of their own edition: a `9` is "not specified" (`null`, or kept and in `notSpecified`) only in editions where `9` is a missing code for that column.
 - Rows that have none of the selected variables are dropped.
-- The JSON response adds `codeWarnings`: the selected variables whose codes differ between editions and that nobody has reviewed (status `warning` in [Codes between editions](#codes-between-editions)), as `[{ id, name, issueCount }]` in alphabetical order.
+- The JSON response adds `codeWarnings`: the variables of the survey (all of `availableVariables`, not only the selected ones, so a client can also warn about hidden ones) whose codes differ between editions and that nobody has reviewed (status `warning` in [Codes between editions](#codes-between-editions)), as `[{ id, name, issueCount }]` in alphabetical order.
 
 Exports:
 
