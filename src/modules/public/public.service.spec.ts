@@ -224,6 +224,21 @@ describe('PublicService: "cómo se hizo" (recipe público)', () => {
     expect(recipe.joinResourceNames).toEqual({});
   });
 
+  it('muestra el título del recurso de origen cuando lo tiene', async () => {
+    const deps = makeDeps();
+    deps.addOrg(ORG);
+    deps.addDataset({ id: 'd1', organizationId: 'org-1', visibility: 'PUBLIC' });
+    deps.addResource({ id: 'res-base', datasetId: 'd1', title: 'Censo sin EDAD', filename: 'harmonized_Censo.parquet' });
+    deps.addAnalysis({
+      id: 'a1', datasetId: 'd1', sourceResourceId: 'res-base', title: 'Por sexo', slug: 'por-sexo',
+      description: null, status: 'DONE', createdAt: new Date(), updatedAt: new Date(), recipe: [],
+    });
+
+    const { recipe } = await makeService(deps).getPackageBySlug('por-sexo');
+
+    expect(recipe.sourceResourceName).toBe('Censo sin EDAD');
+  });
+
   it('resuelve el nombre del recurso cruzado en un paso "join" (no expone el uuid pelón)', async () => {
     const deps = makeDeps();
     deps.addOrg(ORG);

@@ -159,7 +159,7 @@ export class PublicService {
   private async describeRecipe(analysis: {
     datasetId: string;
     recipe: unknown;
-    sourceResource: { filename: string } | null;
+    sourceResource: { title: string | null; filename: string } | null;
   }): Promise<PublicRecipe> {
     const steps = Array.isArray(analysis.recipe) ? (analysis.recipe as { op: string; params?: Record<string, unknown> }[]) : [];
     const joinResourceIds = steps
@@ -170,12 +170,13 @@ export class PublicService {
     if (joinResourceIds.length > 0) {
       const joined = await this.prisma.resource.findMany({
         where: { id: { in: joinResourceIds }, datasetId: analysis.datasetId },
-        select: { id: true, filename: true },
+        select: { id: true, title: true, filename: true },
       });
-      joinResourceNames = Object.fromEntries(joined.map((r) => [r.id, r.filename]));
+      joinResourceNames = Object.fromEntries(joined.map((r) => [r.id, r.title ?? r.filename]));
     }
 
-    return { sourceResourceName: analysis.sourceResource?.filename ?? null, steps, joinResourceNames };
+    const source = analysis.sourceResource;
+    return { sourceResourceName: source?.title ?? source?.filename ?? null, steps, joinResourceNames };
   }
 
   async previewBySlug(slug: string, limit?: number): Promise<QueryResult> {

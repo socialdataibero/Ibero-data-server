@@ -149,6 +149,9 @@ model Dataset {
 model Resource {
   id               String   @id @default(uuid())
   datasetId        String
+  /// Name given when a harmonized view is saved as a resource ("Censo 2020 sin EDAD"). Null when
+  /// none was given and on uploaded files: they are shown by their filename.
+  title            String?
   filename         String
   format           String
   sizeBytes        BigInt

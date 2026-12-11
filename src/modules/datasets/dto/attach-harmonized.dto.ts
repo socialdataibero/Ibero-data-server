@@ -1,4 +1,5 @@
-import { IsArray, IsOptional, IsString } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsArray, IsOptional, IsString, MaxLength } from 'class-validator';
 
 /** A harmonized view to save as a resource: one edition, or a survey with its `variables`. */
 export class AttachHarmonizedDto {
@@ -21,4 +22,11 @@ export class AttachHarmonizedDto {
   @IsArray({ message: 'hidden must be a list.' })
   @IsString({ each: true, message: 'hidden can only contain strings.' })
   hidden?: string[];
+
+  /** Name of the resource, to tell it from others of the same survey. Blank is the same as none. */
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString({ message: 'title must be a string.' })
+  @MaxLength(200, { message: 'title must be at most 200 characters long.' })
+  title?: string;
 }

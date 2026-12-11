@@ -64,6 +64,7 @@ describe('ResourcesService.attachHarmonized', () => {
     expect(prisma.resource.create).toHaveBeenCalledWith({
       data: {
         datasetId: 'd1',
+        title: null,
         filename: 'harmonized_Censo_2020.parquet',
         format: 'parquet',
         sizeBytes: 12,
@@ -73,6 +74,14 @@ describe('ResourcesService.attachHarmonized', () => {
       },
     });
     expect(resource).toMatchObject({ id: 'r1', sizeBytes: 12 });
+  });
+
+  it('keeps the title apart from the filename, and a blank one as none', async () => {
+    const { service, prisma } = setup();
+    const resource = await service.attachHarmonized('d1', { surveyId: 's1', hidden: ['EDAD'], title: 'Censo sin EDAD' });
+    expect(resource).toMatchObject({ title: 'Censo sin EDAD', filename: 'harmonized_Censo_2020.parquet' });
+    await service.attachHarmonized('d1', { surveyId: 's1', title: '' });
+    expect(prisma.resource.create).toHaveBeenLastCalledWith({ data: expect.objectContaining({ title: null }) });
   });
 
   it('exports the survey with its variables', async () => {

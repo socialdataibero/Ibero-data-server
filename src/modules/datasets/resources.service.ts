@@ -161,7 +161,10 @@ export class ResourcesService {
     const body = Buffer.isBuffer(file.body) ? Readable.from([file.body]) : file.body;
     const storageKey = await this.storage.saveStream(datasetId, file.filename, body);
     try {
-      return await this.createStored(datasetId, file.filename, size, storageKey, file.metadata ?? null);
+      return await this.createStored(datasetId, file.filename, size, storageKey, {
+        title: dto.title || null,
+        sourceMetadata: file.metadata ?? null,
+      });
     } catch (err) {
       await this.storage.remove(storageKey);
       throw err;
@@ -174,7 +177,10 @@ export class ResourcesService {
     filename: string,
     sizeBytes: number,
     storageKey: string,
-    sourceMetadata: SourceMetadata | null = null,
+    {
+      title = null,
+      sourceMetadata = null,
+    }: { title?: string | null; sourceMetadata?: SourceMetadata | null } = {},
   ) {
     // Checked on write: what is stored must read back as the same object.
     const metadata = sourceMetadata === null ? null : parseSourceMetadata(sourceMetadata);
@@ -191,6 +197,7 @@ export class ResourcesService {
     const resource = await this.prisma.resource.create({
       data: {
         datasetId,
+        title,
         filename,
         format: 'parquet',
         sizeBytes,
