@@ -271,12 +271,15 @@ Rules:
 | `GET` | `.../datasets/:datasetId/resources` | any user | List, newest first. |
 | `POST` | `.../datasets/:datasetId/resources` | `ADMIN`, `EDITOR` | Upload a file (multipart, field `file`). |
 | `POST` | `.../datasets/:datasetId/resources/from-harmonizer` | `ADMIN`, `EDITOR` | Save a harmonized view of the survey harmonizer as a resource. See [From the harmonizer](#from-the-harmonizer). |
+| `PATCH` | `.../resources/:resourceId` | `ADMIN`, `EDITOR` | Change its title: `{ title }`. |
 | `GET` | `.../resources/:resourceId/source-status` | any user | Whether the harmonizer changed after the resource was saved from it. See [Source metadata](#source-metadata). |
 | `POST` | `.../resources/:resourceId/query` | any role | Run a SQL query: `{ sql }`. |
 | `GET` | `.../resources/:resourceId/download` | any role, download token | Download the file. |
 | `GET` | `.../resources/:resourceId/vistrace-handoff` | any role | Get a vistrace link. See [handoff](#vistrace-handoff). |
 
 `...` stands for `/organizations/:organizationId/datasets/:datasetId`.
+
+`PATCH .../resources/:resourceId` sets the title of any resource, uploaded or harmonized: required, at most 200 characters, trimmed; `null` or blank takes it away. Nothing else of the resource changes (`filename`, the file, `sourceMetadata`). It does not use `If-Match`: the last change wins. The response is the resource.
 
 Upload rules:
 
@@ -292,7 +295,7 @@ Upload rules:
 - **One meaning per code.** In a survey view, a variable that keeps its "not specified" codes ([Harmonized views](#harmonized-views)) cannot have a code that is "not specified" in one edition and a valid value in another, after the recoding (for example `9` "No especificado" in 2015 and `9` "Nueve meses" in 2020): the resource keeps one list of codes per column, so it would call valid answers "not specified". That returns `409 missing_code_conflict` with `params: { variable, code, missingIn: { name, year }, validIn: { name, year } }` (the first one found, in the order of the editions), and nothing is saved. The fix is to recode the code in one of the editions ([Recoding](#recoding)). Valid values are those in the edition's data, not in its dictionary. The downloads of the same view are not stopped.
 - The server writes it straight to storage, so it never goes through the browser and the 500 MB upload limit does not apply. The national census edition (383 MB, 15 million rows) takes about 20 seconds. Before, the web app downloaded the view and uploaded it again, which did not work for files that large.
 - There is no size limit besides the disk: a resource records its size (`sizeBytes`) as a 64-bit number. Before 2026-11-12 it was 32-bit, and a view over 2,147,483,647 bytes returned `422 resource_too_large`.
-- `title` is an optional name for the resource (at most 200 characters, trimmed; blank is the same as none), to tell apart resources of the same survey, which share their filename. It is stored apart from `filename`, which does not change. `title` is `null` when none was given and on uploaded files; the web app and the public recipe (`sourceResourceName`, `joinResourceNames`) then show the filename. Downloads and vistrace always use `filename`.
+- `title` is an optional name for the resource (at most 200 characters, trimmed; blank is the same as none), to tell apart resources of the same survey, which share their filename. It is stored apart from `filename`, which does not change. `title` is `null` when none was given and on uploaded files, until one is set with `PATCH .../resources/:resourceId`; the web app and the public recipe (`sourceResourceName`, `joinResourceNames`) then show the filename. Downloads and vistrace always use `filename`.
 - The schema is read and stored as in an upload. The response is the new resource.
 - The resource also keeps a copy of the source metadata in `sourceMetadata` (see [Source metadata](#source-metadata)).
 - Same roles as an upload: `ADMIN` or `EDITOR` of the dataset's organization. Any logged-in user can read every survey of the harmonizer, so no permission on the survey is needed.

@@ -4,6 +4,7 @@ import {
   Controller,
   Get,
   Param,
+  Patch,
   Post,
   UploadedFile,
   UseGuards,
@@ -23,6 +24,7 @@ import { HandoffService } from '../handoff/handoff.service.js';
 import { ResourcesService } from './resources.service.js';
 import { RunQueryDto } from './dto/run-query.dto.js';
 import { AttachHarmonizedDto } from './dto/attach-harmonized.dto.js';
+import { UpdateResourceDto } from './dto/update-resource.dto.js';
 
 const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
 
@@ -63,6 +65,16 @@ export class ResourcesController {
   @OrgRoles(OrgRole.ADMIN, OrgRole.EDITOR)
   attachHarmonized(@Param('datasetId') datasetId: string, @Body() dto: AttachHarmonizedDto) {
     return this.resourcesService.attachHarmonized(datasetId, dto);
+  }
+
+  @Patch(':resourceId')
+  @OrgRoles(OrgRole.ADMIN, OrgRole.EDITOR)
+  update(
+    @Param('datasetId') datasetId: string,
+    @Param('resourceId') resourceId: string,
+    @Body() dto: UpdateResourceDto,
+  ) {
+    return this.resourcesService.updateTitle(datasetId, resourceId, dto.title);
   }
 
   /** Whether the harmonizer changed after the resource was saved from it. */

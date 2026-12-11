@@ -95,6 +95,16 @@ export class ResourcesService {
     return resource;
   }
 
+  /** Changes the name a resource is shown by; its file and `filename` stay. Blank takes it away. */
+  async updateTitle(datasetId: string, resourceId: string, title: string | null) {
+    await this.findOne(datasetId, resourceId);
+    const resource = await this.prisma.resource.update({
+      where: { id: resourceId },
+      data: { title: title || null },
+    });
+    return toResourceResponse(resource);
+  }
+
   /**
    * Whether the harmonizer changed after a resource was saved from it (`GET …/source-status`):
    * the signature of its view is computed again from the harmonizer and compared with the one in

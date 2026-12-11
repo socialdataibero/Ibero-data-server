@@ -107,6 +107,45 @@ describe('ResourcesService.attachHarmonized', () => {
   });
 });
 
+describe('ResourcesService.updateTitle', () => {
+  function withResource(found: object | null) {
+    const prisma = {
+      resource: {
+        findFirst: vi.fn(async () => found),
+        update: vi.fn(async ({ data }) => ({ ...found, ...data })),
+      },
+    };
+    const service = new ResourcesService(prisma as never, {} as never, {} as never, {} as never);
+    return { service, prisma };
+  }
+  const stored = { id: 'r1', datasetId: 'd1', title: 'Antes', filename: 'a.parquet', sizeBytes: 12n };
+
+  it('changes only the title', async () => {
+    const { service, prisma } = withResource(stored);
+    expect(await service.updateTitle('d1', 'r1', 'Censo sin EDAD')).toMatchObject({
+      title: 'Censo sin EDAD',
+      filename: 'a.parquet',
+      sizeBytes: 12,
+    });
+    expect(prisma.resource.update).toHaveBeenCalledWith({ where: { id: 'r1' }, data: { title: 'Censo sin EDAD' } });
+  });
+
+  it('takes the title away with null or blank', async () => {
+    const { service } = withResource(stored);
+    expect((await service.updateTitle('d1', 'r1', null)).title).toBeNull();
+    expect((await service.updateTitle('d1', 'r1', '')).title).toBeNull();
+  });
+
+  it('does not touch a resource of another dataset', async () => {
+    const { service, prisma } = withResource(null);
+    await expect(service.updateTitle('d2', 'r1', 'x')).rejects.toMatchObject({
+      response: { code: 'resource_not_found' },
+    });
+    expect(prisma.resource.findFirst).toHaveBeenCalledWith({ where: { id: 'r1', datasetId: 'd2' } });
+    expect(prisma.resource.update).not.toHaveBeenCalled();
+  });
+});
+
 describe('toResourceResponse', () => {
   it('turns the BIGINT size into a JSON number, exact past 2^31 and 2^32', () => {
     const resource = { id: 'r1', filename: 'a.parquet', sizeBytes: 5_000_000_000n };
