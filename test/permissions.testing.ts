@@ -230,6 +230,16 @@ export class PermissionsWorld {
     return survey.id;
   }
 
+  /** A survey as it is left when its organization is deleted. `editor` created it. */
+  async createOrphanSurvey(): Promise<string> {
+    const id = await this.createSurvey();
+    await this.prisma.harmonizerSurvey.update({
+      where: { id },
+      data: { organizationId: null },
+    });
+    return id;
+  }
+
   uploadEdition(actor: Actor, surveyId: string): request.Test {
     return this.request(actor, 'post', '/harmonizer/upload')
       .field({
@@ -242,8 +252,11 @@ export class PermissionsWorld {
       .attach('file', Buffer.from('EDAD,SEXO\n30,1\n41,2\n'), 'edition.csv');
   }
 
-  async createEdition(surveyId: string): Promise<string> {
-    return (await this.must(this.uploadEdition('editor', surveyId))).datasetId;
+  async createEdition(
+    surveyId: string,
+    actor: Actor = 'editor',
+  ): Promise<string> {
+    return (await this.must(this.uploadEdition(actor, surveyId))).datasetId;
   }
 
   uploadResource(actor: Actor, datasetId: string): request.Test {

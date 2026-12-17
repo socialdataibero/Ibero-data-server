@@ -221,7 +221,7 @@ Rules:
 - Organizations cannot be edited after creation.
 - Adding a member who already belongs to the organization updates their role. The body is `{ userId, role }`.
 - Adding an unknown user returns `404 user_not_found`. Removing or demoting the last organization administrator returns `409 last_admin`.
-- Deleting an organization deletes its members, datasets, resources and analyses, and removes their files from storage. Its harmonizer surveys are kept without an organization, and only the sysadmin sees them.
+- Deleting an organization deletes its members, datasets, resources and analyses, and removes their files from storage. Its harmonizer surveys are kept without an organization, and only the sysadmin sees them and can give them [another one](#surveys).
 
 ## Datasets
 
@@ -567,14 +567,14 @@ Concepts:
 - **Mapping**: "column `edad1` of this edition is canonical `edad`".
 - **Dictionary** (called `codebook` in the API): what each column of a file means and what each of its codes means, for example an INEGI census descriptor. It belongs to a survey and can describe many editions.
 
-Every harmonizer endpoint needs a session. A user reads the surveys of the organizations they belong to; the sysadmin reads every survey. Reading another organization's survey, or anything under it, returns `404` as if it did not exist. Each survey belongs to an organization (`organizationId`), and only the sysadmin or an `ADMIN`/`EDITOR` of that organization can change the survey or anything under it (editions, uploads, mappings, variables, recoding, reviews, dictionaries); anyone else gets `403 survey_not_editable`. A survey has no organization when it was created before ownership existed or when its organization was deleted: only the sysadmin can read it or change it. The one exception to the session is `GET /harmonizer/downloads/:token` (see [Direct downloads](#direct-downloads)).
+Every harmonizer endpoint needs a session. A user reads the surveys of the organizations they belong to; the sysadmin reads every survey. Reading another organization's survey, or anything under it, returns `404` as if it did not exist. Each survey belongs to an organization (`organizationId`), and only the sysadmin or an `ADMIN`/`EDITOR` of that organization can change the survey or anything under it (editions, uploads, mappings, variables, recoding, reviews, dictionaries); anyone else gets `403 survey_not_editable`. A survey has no organization when it was created before ownership existed or when its organization was deleted: only the sysadmin can read it or change it, and can [give it an organization](#surveys). The one exception to the session is `GET /harmonizer/downloads/:token` (see [Direct downloads](#direct-downloads)).
 
 | Method | Path | Description |
 | --- | --- | --- |
 | `GET` | `/harmonizer/surveys` | List with editions and mapping progress. `q`, `organizationId`, `status`, `sort`, `limit`, `offset`. See [Listing surveys](#listing-surveys). |
 | `POST` | `/harmonizer/surveys` | Create: `{ name, description?, organizationId }`. Only the sysadmin or an `ADMIN`/`EDITOR` of that organization. |
 | `GET` | `/harmonizer/surveys/:surveyId` | One survey. |
-| `PATCH` | `/harmonizer/surveys/:surveyId` | Change `name`, `description` and/or `shortName`. |
+| `PATCH` | `/harmonizer/surveys/:surveyId` | Change `name`, `description` and/or `shortName`. The sysadmin can also send `organizationId` for a survey without organization. |
 | `DELETE` | `/harmonizer/surveys/:surveyId` | Delete the survey and everything in it, including the stored files of its editions. Returns `204`. |
 | `POST` | `/harmonizer/uploads` | Start an upload of an edition with tus (CSV, `.csv.gz` or DBF). See [Upload](#upload). |
 | `HEAD`, `PATCH`, `DELETE` | `/harmonizer/uploads/:importId` | Continue (tus `PATCH`), check (`HEAD`) or cancel (`DELETE`) an upload. |
@@ -612,7 +612,8 @@ Every harmonizer endpoint needs a session. A user reads the surveys of the organ
 
 - The name is trimmed and cannot be empty (`400 survey_name_required`).
 - Names are unique. Creating or renaming to a taken name returns `409 survey_name_taken`.
-- Creating a survey requires `organizationId` (`400 validation_error` without it). An organization that does not exist returns `404 organization_not_found`, and a user who is not the sysadmin nor an `ADMIN`/`EDITOR` of it gets `403 survey_org_role_required`. The organization cannot be changed afterwards.
+- Creating a survey requires `organizationId` (`400 validation_error` without it). An organization that does not exist returns `404 organization_not_found`, and a user who is not the sysadmin nor an `ADMIN`/`EDITOR` of it gets `403 survey_org_role_required`.
+- The sysadmin can give an organization to a survey that has none, with `organizationId` in `PATCH`; from then on its members read it and its editors change it. Anyone else gets `403 survey_organization_sysadmin_only` (or `survey_not_editable` if they cannot change the survey). An organization that does not exist returns `404 organization_not_found`. A survey that has an organization keeps it: another one, or `null`, returns `409 survey_organization_already_set`. Sending the one it already has changes nothing. When the request is rejected, its other fields are not saved either.
 - Sending an empty `description` in `PATCH` clears it.
 - `shortName` is the short name of the source for the notes of an analysis and its `fuente` column ("Censo 2000"). It is optional, on create and in `PATCH`; it is trimmed and an empty one clears it (`null`). Every survey object has it.
 - Renaming a survey does not change its editions, canonical variables or mappings.

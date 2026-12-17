@@ -16,6 +16,7 @@ import type {
   SurveySummary,
 } from '../harmonizer-types.js';
 import { HarmonizerLookupService } from '../lookup.service.js';
+import { surveyOrganizationAlreadySet } from '../survey-access.service.js';
 import {
   byRecentUpload,
   organizationWhere,
@@ -261,11 +262,27 @@ export class SurveysService {
       data.shortName = dto.shortName.trim() || null;
     }
 
-    const updated = await this.prisma.harmonizerSurvey.update({
-      where: { id: surveyId },
-      data,
-    });
-    return this.toSurveyDto(updated);
+    const assigns = !!dto.organizationId && dto.organizationId !== survey.organizationId;
+    if (assigns) data.organization = { connect: { id: dto.organizationId! } };
+
+    try {
+      const updated = await this.prisma.harmonizerSurvey.update({
+        // Assigned only while it still has no owner: of two assignments at once, one wins and the other gets the 409.
+        where: { id: surveyId, ...(assigns ? { organizationId: null } : {}) },
+        data,
+      });
+      return this.toSurveyDto(updated);
+    } catch (err) {
+      if (
+        assigns &&
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === 'P2025' &&
+        (await this.lookup.getSurvey(surveyId)).organizationId !== null
+      ) {
+        throw surveyOrganizationAlreadySet();
+      }
+      throw err;
+    }
   }
 
   toSurveyDto(survey: {

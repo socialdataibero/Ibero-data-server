@@ -73,6 +73,9 @@ export class SurveysController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     await this.access.assertCanEditSurvey(user, surveyId);
+    if (dto.organizationId !== undefined) {
+      await this.access.assertCanAssignOrganization(user, surveyId, dto.organizationId);
+    }
     return this.surveys.updateSurvey(surveyId, dto);
   }
 

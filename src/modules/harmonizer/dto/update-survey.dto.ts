@@ -14,4 +14,10 @@ export class UpdateSurveyDto {
   @IsOptional()
   @IsString({ message: 'shortName must be a string.' })
   shortName?: string;
+
+  /** Owner for a survey that has none; only the sysadmin may set it, and only once. */
+  @IsOptional()
+  @IsString({ message: 'organizationId must be a string.' })
+  @MinLength(1, { message: 'organizationId must not be empty.' })
+  organizationId?: string | null;
 }

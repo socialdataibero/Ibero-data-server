@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { OrgRole, type Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AuthenticatedUser } from '../auth/jwt-payload.interface.js';
@@ -49,6 +49,37 @@ export class SurveyAccessService {
       code: 'survey_not_editable',
       message: 'Only the sysadmin or an ADMIN/EDITOR of the survey organization can change it.',
     });
+  }
+
+  /**
+   * Giving an owner to a survey that has none: only the sysadmin, and never to move a survey from one organization to
+   * another. Sending the organization the survey already has is not a change, so whoever edits it may send it back.
+   */
+  async assertCanAssignOrganization(
+    user: AuthenticatedUser,
+    surveyId: string,
+    organizationId: string | null,
+  ): Promise<void> {
+    const survey = await this.prisma.harmonizerSurvey.findUnique({
+      where: { id: surveyId },
+      select: { organizationId: true },
+    });
+    if (!survey) throw surveyNotFound();
+    if (survey.organizationId === organizationId) return;
+    if (!user.isSysadmin) {
+      throw new ForbiddenException({
+        code: 'survey_organization_sysadmin_only',
+        message: 'Only the sysadmin can assign an organization to a survey.',
+      });
+    }
+    if (survey.organizationId !== null || organizationId === null) throw surveyOrganizationAlreadySet();
+    const organization = await this.prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { id: true },
+    });
+    if (!organization) {
+      throw new NotFoundException({ code: 'organization_not_found', message: 'Organization not found.' });
+    }
   }
 
   async assertCanEditDataset(user: AuthenticatedUser, datasetId: string): Promise<void> {
@@ -116,6 +147,13 @@ export class SurveyAccessService {
     });
     return membership !== null && SURVEY_EDITOR_ROLES.includes(membership.role);
   }
+}
+
+export function surveyOrganizationAlreadySet(): ConflictException {
+  return new ConflictException({
+    code: 'survey_organization_already_set',
+    message: 'The survey already belongs to an organization, and it cannot be changed.',
+  });
 }
 
 function surveyNotFound(): NotFoundException {

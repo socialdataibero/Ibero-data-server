@@ -391,12 +391,8 @@ describe('Permission matrix (e2e)', () => {
 
     it('closes a survey without an organization to everyone but the sysadmin', async () => {
       // As it was left when its organization was deleted. `editor` created it: that is not enough.
-      const surveyId = await world.createSurvey();
-      const editionId = await world.createEdition(surveyId);
-      await world.prisma.harmonizerSurvey.update({
-        where: { id: surveyId },
-        data: { organizationId: null },
-      });
+      const surveyId = await world.createOrphanSurvey();
+      const editionId = await world.createEdition(surveyId, 'sysadmin');
       const hidden: Expected = {
         ...everyone(404),
         anonymous: 401,
@@ -436,6 +432,75 @@ describe('Permission matrix (e2e)', () => {
             : { listed: false, offered: false },
         );
       }
+    });
+
+    it('assigns an organization to a survey without one: only the sysadmin', async () => {
+      const surveyId = await world.createOrphanSurvey();
+      const survey = `/harmonizer/surveys/${surveyId}`;
+      await expectStatuses(onlySysadmin(200), (actor) =>
+        world
+          .request(actor, 'patch', survey)
+          .send({ organizationId: world.orgA }),
+      );
+      // From here on it is a survey of A like any other.
+      await expectStatuses(members(200, 404), (actor) =>
+        world.request(actor, 'get', survey),
+      );
+      await expectStatuses(editors(200), (actor) =>
+        world.request(actor, 'patch', survey).send({ description: 'e2e' }),
+      );
+    });
+
+    it('never moves a survey to another organization', async () => {
+      const path = `/harmonizer/surveys/${world.surveyId}`;
+      for (const organizationId of [world.orgB, null]) {
+        for (const [actor, status, code] of [
+          ['editorOfBoth', 403, 'survey_organization_sysadmin_only'],
+          ['admin', 403, 'survey_organization_sysadmin_only'],
+          ['sysadmin', 409, 'survey_organization_already_set'],
+        ] as const) {
+          const res = await world
+            .request(actor, 'patch', path)
+            .send({ organizationId, description: 'moved' });
+          expect([res.status, res.body.code], actor).toEqual([status, code]);
+        }
+      }
+      const same = await world.must(
+        world
+          .request('editor', 'patch', path)
+          .send({ organizationId: world.orgA }),
+      );
+      expect(same.organizationId).toBe(world.orgA);
+      expect(same.description).not.toBe('moved');
+    });
+
+    it('rejects an organization that does not exist', async () => {
+      const surveyId = await world.createOrphanSurvey();
+      const res = await world
+        .request('sysadmin', 'patch', `/harmonizer/surveys/${surveyId}`)
+        .send({ organizationId: 'missing' });
+      expect([res.status, res.body.code]).toEqual([
+        404,
+        'organization_not_found',
+      ]);
+    });
+
+    it('keeps the first of two assignments made at once', async () => {
+      const surveyId = await world.createOrphanSurvey();
+      const responses = await Promise.all(
+        [world.orgA, world.orgB].map((organizationId) =>
+          world
+            .request('sysadmin', 'patch', `/harmonizer/surveys/${surveyId}`)
+            .send({ organizationId }),
+        ),
+      );
+      expect(responses.map((res) => res.status).sort()).toEqual([200, 409]);
+      const saved = await world.must(
+        world.request('sysadmin', 'get', `/harmonizer/surveys/${surveyId}`),
+      );
+      expect(saved.organizationId).toBe(
+        responses.find((res) => res.status === 200)!.body.organizationId,
+      );
     });
 
     it('creates and edits a survey, and uploads editions: editors', async () => {
@@ -494,9 +559,6 @@ describe('Permission matrix (e2e)', () => {
     it.todo('M3: deletes a whole survey: admins');
     it.todo(
       'M4: checks the permission on the source survey when saving a view',
-    );
-    it.todo(
-      'M14: assigns an organization to a survey without one: only the sysadmin',
     );
   });
 });

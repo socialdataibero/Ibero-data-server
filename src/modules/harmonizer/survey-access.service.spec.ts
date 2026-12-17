@@ -1,4 +1,4 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { OrgRole } from '@prisma/client';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { AuthenticatedUser } from '../auth/jwt-payload.interface.js';
@@ -60,6 +60,35 @@ describe('SurveyAccessService (SDI-91)', () => {
       ForbiddenException,
     );
     await expect(makeService({ surveyOrg: null }).assertCanEditSurvey(user(true), 's')).resolves.toBeUndefined();
+  });
+
+  it('lets only the sysadmin give an organization to a survey that has none', async () => {
+    await expect(
+      makeService({ surveyOrg: null }).assertCanAssignOrganization(user(true), 's', ORG),
+    ).resolves.toBeUndefined();
+    await expect(
+      makeService({ surveyOrg: null, role: 'ADMIN' }).assertCanAssignOrganization(user(), 's', ORG),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(
+      makeService({ surveyOrg: null, orgExists: false }).assertCanAssignOrganization(user(true), 's', ORG),
+    ).rejects.toThrow(NotFoundException);
+  });
+
+  it('never moves a survey to another organization nor leaves it without one', async () => {
+    for (const target of ['org-2', null]) {
+      await expect(
+        makeService({ surveyOrg: ORG }).assertCanAssignOrganization(user(true), 's', target),
+      ).rejects.toThrow(ConflictException);
+      await expect(
+        makeService({ surveyOrg: ORG, role: 'ADMIN' }).assertCanAssignOrganization(user(), 's', target),
+      ).rejects.toThrow(ForbiddenException);
+    }
+  });
+
+  it('accepts the organization the survey already has from whoever can edit it', async () => {
+    await expect(
+      makeService({ surveyOrg: ORG, role: 'EDITOR' }).assertCanAssignOrganization(user(), 's', ORG),
+    ).resolves.toBeUndefined();
   });
 
   it('checks datasets and codebooks through their survey', async () => {
