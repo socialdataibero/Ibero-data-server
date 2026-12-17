@@ -431,6 +431,184 @@ describe('Permission matrix (e2e)', () => {
     });
   });
 
+  describe('Accounts (sysadmin)', () => {
+    const temporary = 'Temporal-e2e-2026';
+    const login = (email: string, password: string) =>
+      world
+        .request('anonymous', 'post', '/auth/login')
+        .send({ email, password });
+    const me = (token: string) =>
+      world.requestWithToken(token, 'get', '/users/me');
+
+    it('lists, deactivates, reactivates and resets: only the sysadmin', async () => {
+      await expectStatuses(onlySysadmin(200), (actor) =>
+        world.request(actor, 'get', '/users'),
+      );
+      const person = await world.createPerson('matrix');
+      for (const path of ['deactivate', 'reactivate']) {
+        await expectStatuses(onlySysadmin(200), (actor) =>
+          world.request(actor, 'post', `/users/${person.id}/${path}`),
+        );
+      }
+      await expectStatuses(onlySysadmin(200), (actor) =>
+        world
+          .request(actor, 'post', `/users/${person.id}/password`)
+          .send({ password: temporary }),
+      );
+    });
+
+    it('finds accounts by name or email and never shows a password', async () => {
+      const person = await world.createPerson('findable', { a: 'MEMBER' });
+      const { total, items } = await world.must(
+        world
+          .request('sysadmin', 'get', '/users')
+          .query({ q: person.email.toUpperCase() }),
+      );
+      expect(total).toBe(1);
+      expect(items[0]).toMatchObject({
+        id: person.id,
+        isActive: true,
+        memberships: [{ role: 'MEMBER', organization: { id: world.orgA } }],
+      });
+      expect(JSON.stringify(items)).not.toMatch(/password/i);
+      const inactive = await world.must(
+        world
+          .request('sysadmin', 'get', '/users')
+          .query({ q: person.email, status: 'inactive' }),
+      );
+      expect(inactive.total).toBe(0);
+    });
+
+    it('deactivating closes the sessions; reactivating lets the same password in', async () => {
+      const person = await world.createPerson('deactivated', { a: 'MEMBER' });
+      const res = await world.request(
+        'sysadmin',
+        'post',
+        `/users/${person.id}/deactivate`,
+      );
+      expect(res.body).toMatchObject({ id: person.id, isActive: false });
+      expect(JSON.stringify(res.body)).not.toMatch(/password/i);
+      expect((await me(person.token)).status).toBe(401);
+      expect((await login(person.email, person.password)).status).toBe(401);
+
+      await world.must(
+        world.request('sysadmin', 'post', `/users/${person.id}/reactivate`),
+      );
+      // The old session stays closed: only a new login works.
+      expect((await me(person.token)).status).toBe(401);
+      const { accessToken } = (await login(person.email, person.password)).body;
+      expect((await me(accessToken)).status).toBe(200);
+    });
+
+    it('resetting the password closes the sessions and only the new one works', async () => {
+      const person = await world.createPerson('reset');
+      const res = await world
+        .request('sysadmin', 'post', `/users/${person.id}/password`)
+        .send({ password: temporary });
+      expect(res.status).toBe(200);
+      expect(JSON.stringify(res.body)).not.toMatch(/password/i);
+      expect((await me(person.token)).status).toBe(401);
+      expect((await login(person.email, person.password)).status).toBe(401);
+      expect((await login(person.email, temporary)).status).toBe(201);
+      const weak = await world
+        .request('sysadmin', 'post', `/users/${person.id}/password`)
+        .send({ password: 'short' });
+      expect(weak.body.code).toBe('validation_error');
+    });
+
+    it('does not let the sysadmin deactivate or reset their own account', async () => {
+      const own = world.userIds.sysadmin;
+      for (const [path, body] of [
+        ['deactivate', {}],
+        ['password', { password: temporary }],
+      ] as const) {
+        const res = await world
+          .request('sysadmin', 'post', `/users/${own}/${path}`)
+          .send(body);
+        expect([res.status, res.body.code]).toEqual([400, 'own_account']);
+      }
+      expect((await world.request('sysadmin', 'get', '/users/me')).status).toBe(
+        200,
+      );
+    });
+
+    it('refuses to deactivate the only active admin, naming the organization', async () => {
+      const slug = world.unique('org');
+      const person = await world.createPerson('only-admin');
+      const org = await world.prisma.organization.create({
+        data: {
+          name: slug,
+          slug,
+          members: { create: { userId: person.id, role: 'ADMIN' } },
+        },
+      });
+      const deactivate = () =>
+        world.request('sysadmin', 'post', `/users/${person.id}/deactivate`);
+      const refused = await deactivate();
+      expect(refused.status).toBe(409);
+      expect(refused.body).toMatchObject({
+        code: 'account_is_last_admin',
+        params: { organizations: [{ id: org.id, name: slug }] },
+      });
+
+      // A deactivated second admin does not count; an active one does.
+      const second = await world.createPerson('second-admin');
+      await world.prisma.organizationMember.create({
+        data: { organizationId: org.id, userId: second.id, role: 'ADMIN' },
+      });
+      await world.must(
+        world.request('sysadmin', 'post', `/users/${second.id}/deactivate`),
+      );
+      expect((await deactivate()).status).toBe(409);
+      const demote = await world
+        .request('sysadmin', 'post', `/organizations/${org.id}/members`)
+        .send({ userId: person.id, role: 'MEMBER' });
+      expect([demote.status, demote.body.code]).toEqual([409, 'last_admin']);
+
+      await world.must(
+        world.request('sysadmin', 'post', `/users/${second.id}/reactivate`),
+      );
+      expect((await deactivate()).status).toBe(200);
+    });
+
+    it('does not add a deactivated account to an organization', async () => {
+      const person = await world.createPerson('inactive-join');
+      await world.must(
+        world.request('sysadmin', 'post', `/users/${person.id}/deactivate`),
+      );
+      const slug = world.unique('org');
+      const attempts = [
+        world
+          .request('admin', 'post', `/organizations/${world.orgA}/members`)
+          .send({ userId: person.id, role: 'MEMBER' }),
+        world
+          .request(
+            'admin',
+            'post',
+            `/organizations/${world.orgA}/members/by-email`,
+          )
+          .send({ email: person.email, role: 'MEMBER' }),
+        world.request('sysadmin', 'post', '/organizations').send({
+          name: slug,
+          slug,
+          firstAdmin: { email: person.email },
+        }),
+      ];
+      for (const attempt of attempts) {
+        const res = await attempt;
+        expect([res.status, res.body.code]).toEqual([409, 'account_inactive']);
+      }
+      expect(
+        await world.prisma.organizationMember.count({
+          where: { userId: person.id },
+        }),
+      ).toBe(0);
+      expect(await world.prisma.organization.count({ where: { slug } })).toBe(
+        0,
+      );
+    });
+  });
+
   describe('Datasets and analyses', () => {
     it('views and downloads a public analysis: anyone', async () => {
       const catalog = `/public/catalog/${world.publicDataset.publicAnalysis.slug}`;

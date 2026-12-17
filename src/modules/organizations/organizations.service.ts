@@ -31,6 +31,14 @@ interface NewAccount {
   passwordHash: string;
 }
 
+/** A deactivated account cannot join an organization until the sysadmin reactivates it. */
+function accountInactive() {
+  return new ConflictException({
+    code: 'account_inactive',
+    message: 'That account is deactivated: the sysadmin has to reactivate it first.',
+  });
+}
+
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 200;
 
@@ -163,10 +171,15 @@ export class OrganizationsService {
   async addMember(organizationId: string, dto: AddMemberDto) {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${organizationId} FOR UPDATE`;
-      const user = await tx.user.findUnique({ where: { id: dto.userId }, select: { id: true } });
+      const user = await tx.user.findUnique({
+        where: { id: dto.userId },
+        select: { isActive: true, memberships: { where: { organizationId }, select: { id: true } } },
+      });
       if (!user) {
         throw new NotFoundException({ code: 'user_not_found', message: 'User not found.' });
       }
+      // A member's role can still change; joining is what an inactive account cannot do.
+      if (!user.isActive && user.memberships.length === 0) throw accountInactive();
       if (dto.role !== OrgRole.ADMIN) await this.ensureAdminRemains(tx, organizationId, dto.userId);
       return tx.organizationMember.upsert({
         where: { userId_organizationId: { userId: dto.userId, organizationId } },
@@ -238,6 +251,8 @@ export class OrganizationsService {
     const existingId = await this.findAccountId(tx, email);
     if (existingId !== null) {
       await checkExisting?.(existingId);
+      const { isActive } = await tx.user.findUniqueOrThrow({ where: { id: existingId }, select: { isActive: true } });
+      if (!isActive) throw accountInactive();
       return { userId: existingId, accountCreated: false };
     }
     if (!newAccount) {
@@ -272,9 +287,14 @@ export class OrganizationsService {
     });
   }
 
+  /** Only active accounts count: a deactivated admin cannot manage the organization. */
   private async ensureAdminRemains(tx: Prisma.TransactionClient, organizationId: string, userId: string) {
-    const member = await tx.organizationMember.findUnique({ where: { userId_organizationId: { userId, organizationId } } });
-    if (member?.role === OrgRole.ADMIN && await tx.organizationMember.count({ where: { organizationId, role: OrgRole.ADMIN } }) <= 1) {
+    const member = await tx.organizationMember.findUnique({
+      where: { userId_organizationId: { userId, organizationId } },
+      select: { role: true, user: { select: { isActive: true } } },
+    });
+    const activeAdmins = { organizationId, role: OrgRole.ADMIN, user: { isActive: true } };
+    if (member?.role === OrgRole.ADMIN && member.user.isActive && (await tx.organizationMember.count({ where: activeAdmins })) <= 1) {
       throw new ConflictException({ code: 'last_admin', message: 'The organization must have at least one admin.' });
     }
   }

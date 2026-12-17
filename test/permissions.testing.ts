@@ -154,6 +154,44 @@ export class PermissionsWorld {
     return `${this.unique(name)}${EMAIL_DOMAIN}`;
   }
 
+  /**
+   * A new account with its own session, for tests that change the account itself (deactivating it, resetting its
+   * password) and must not touch the actors of the matrix. `roles` makes it a member of A or B.
+   */
+  async createPerson(
+    name: string,
+    roles: Partial<Record<OrgKey, OrgRole>> = {},
+  ): Promise<{ id: string; email: string; password: string; token: string }> {
+    const email = this.uniqueEmail(name);
+    const orgs: Record<OrgKey, string> = { a: this.orgA, b: this.orgB };
+    const { id } = await this.prisma.user.create({
+      data: {
+        email,
+        fullName: `E2E ${name}`,
+        passwordHash: await bcrypt.hash(this.password, 4),
+        memberships: {
+          create: (Object.entries(roles) as [OrgKey, OrgRole][]).map(
+            ([key, role]) => ({ organizationId: orgs[key], role }),
+          ),
+        },
+      },
+    });
+    const { accessToken } = await this.must(
+      this.request('anonymous', 'post', '/auth/login').send({
+        email,
+        password: this.password,
+      }),
+    );
+    return { id, email, password: this.password, token: accessToken };
+  }
+
+  /** An unsent request with a session that is not one of the actors. */
+  requestWithToken(token: string, method: Method, path: string): request.Test {
+    return request(this.app.getHttpServer())
+      [method](path)
+      .set('Authorization', `Bearer ${token}`);
+  }
+
   /** An unsent request with the session of `actor`, to add a body or a file to it. */
   request(actor: Actor, method: Method, path: string): request.Test {
     const req = request(this.app.getHttpServer())[method](path);

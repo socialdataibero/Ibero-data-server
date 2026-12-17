@@ -179,6 +179,10 @@ Heavy work runs outside the API, in a worker process (`src/worker.ts`), so a job
 | `POST` | `/auth/login` | none | Returns `{ accessToken }`. |
 | `GET` | `/users/me` | session | Current user. |
 | `GET` | `/users/me/organizations` | session | Current user's memberships, with each organization. |
+| `GET` | `/users` | sysadmin | List accounts. Supports `q` (name or email), `status` (`active`, `inactive`), `limit` (1–200, default 50) and `offset`. |
+| `POST` | `/users/:userId/deactivate` | sysadmin | Deactivate an account. |
+| `POST` | `/users/:userId/reactivate` | sysadmin | Reactivate an account. |
+| `POST` | `/users/:userId/password` | sysadmin | Set a temporary password: `{ password }`. |
 
 Rules:
 
@@ -187,7 +191,12 @@ Rules:
 - New users are never sysadmins. The only sysadmin path is the seed.
 - The session token is a JWT valid for 7 days. Send it as `Authorization: Bearer <token>`.
 - Login returns `401 user_not_found` when the email does not exist or the user is inactive, and `401 wrong_password` when the password is wrong.
-- A user with `isActive = false` cannot log in and existing tokens stop working. There is no endpoint to change `isActive`; it is set in the database.
+- A user with `isActive = false` cannot log in and existing tokens stop working.
+- **Accounts (sysadmin).** `GET /users` returns `{ total, items }`, by name; each item has `id`, `email`, `fullName`, `isSysadmin`, `isActive`, `createdAt` and `memberships` (`role` and `organization: { id, name }`). The answers of these routes never include the password or its hash. Anyone else gets `403 sysadmin_required`; an unknown account, `404 user_not_found`.
+  - Deactivating closes every session of the account, and they stay closed after it is reactivated: the person logs in again with the same password. Deactivating or reactivating an account that already is returns it unchanged.
+  - An account that is the only active `ADMIN` of an organization cannot be deactivated: `409 account_is_last_admin`, with the organizations in `params.organizations` (`[{ id, name }]`). Another admin has to be named first.
+  - Resetting the password sets a temporary one with the rules of `/auth/register`, closes every session and does not change `isActive`. There are no emails: the sysadmin hands it over and the person changes it in their profile.
+  - The sysadmin cannot deactivate or reset their own account (`400 own_account`); they change their password in their profile.
 - Passwords are hashed with bcrypt (12 rounds).
 
 ## Organizations and roles
@@ -228,7 +237,8 @@ Rules:
   - If it has none, one is created with `fullName` and `password`, with the same rules as `/auth/register`. Without them it returns `400 new_account_details_required`. The password is temporary: there are no emails, so whoever adds the person hands it over, and the person changes it in their profile.
   - Someone who is already a member returns `409 already_member` and keeps their role.
   - Attempts are limited together with those of logging in: 10 per email and 100 in total from the same address every 15 minutes (`429 rate_limited`).
-- Adding an unknown user by `userId` returns `404 user_not_found`. Removing or demoting the last organization administrator returns `409 last_admin`.
+- Adding an unknown user by `userId` returns `404 user_not_found`. Removing or demoting the last organization administrator returns `409 last_admin`; only active accounts count as administrators.
+- A deactivated account cannot join an organization, by `userId`, by email or as the first admin: `409 account_inactive`. The role of one that already belongs can still change.
 - Only the sysadmin can create or delete an organization; anyone else, its `ADMIN` included, gets `403 sysadmin_required`.
 - Deleting an organization deletes its members, datasets, resources and analyses, and removes their files from storage. Its harmonizer surveys are kept without an organization, and only the sysadmin sees them and can give them [another one](#surveys).
 

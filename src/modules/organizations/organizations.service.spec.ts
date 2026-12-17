@@ -87,8 +87,12 @@ describe('OrganizationsService.remove', () => {
 });
 
 describe('OrganizationsService membership protections', () => {
-  function setup(roles: Record<string, string>) {
-    const members = Object.entries(roles).map(([userId, role]) => ({ userId, role, user: { id: userId, email: `${userId}@example.com`, fullName: userId } }));
+  function setup(roles: Record<string, string>, inactive: string[] = []) {
+    const members = Object.entries(roles).map(([userId, role]) => ({
+      userId,
+      role,
+      user: { id: userId, email: `${userId}@example.com`, fullName: userId, isActive: !inactive.includes(userId), memberships: [{ id: userId }] },
+    }));
     const tx = {
       $queryRaw: vi.fn(async () => []),
       user: {
@@ -97,7 +101,8 @@ describe('OrganizationsService membership protections', () => {
       },
       organizationMember: {
         findUnique: vi.fn(async ({ where }: any) => members.find((m) => m.userId === where.userId_organizationId.userId)),
-        count: vi.fn(async () => members.filter((m) => m.role === 'ADMIN').length),
+        count: vi.fn(async ({ where }: any) =>
+          members.filter((m) => m.role === where.role && (!where.user?.isActive || m.user.isActive)).length),
         upsert: vi.fn(async () => ({})), delete: vi.fn(async () => ({})),
       },
     };
@@ -116,6 +121,12 @@ describe('OrganizationsService membership protections', () => {
     await expect(service.removeMember('org', 'a')).resolves.toBeDefined();
     await expect(service.addMember('org', { userId: 'a', role: 'MEMBER' })).resolves.toBeDefined();
     await expect(service.removeMember('org', 'c')).resolves.toBeDefined();
+  });
+  it('counts only active admins', async () => {
+    // `b` is deactivated: `a` is the only admin who can manage the organization.
+    const { service } = setup({ a: 'ADMIN', b: 'ADMIN' }, ['b']);
+    await expect(service.removeMember('org', 'a')).rejects.toMatchObject({ status: 409, response: { code: 'last_admin' } });
+    await expect(service.removeMember('org', 'b')).resolves.toBeDefined();
   });
   it('returns 404 when the user to add does not exist', async () => {
     const { service, tx } = setup({ admin: 'ADMIN' });
