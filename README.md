@@ -568,7 +568,7 @@ Concepts:
 - **Mapping**: "column `edad1` of this edition is canonical `edad`".
 - **Dictionary** (called `codebook` in the API): what each column of a file means and what each of its codes means, for example an INEGI census descriptor. It belongs to a survey and can describe many editions.
 
-Every harmonizer endpoint needs a session. A user reads the surveys of the organizations they belong to; the sysadmin reads every survey. Reading another organization's survey, or anything under it, returns `404` as if it did not exist. Each survey belongs to an organization (`organizationId`), and only the sysadmin or an `ADMIN`/`EDITOR` of that organization can change the survey or anything under it (editions, uploads, mappings, variables, recoding, reviews, dictionaries); anyone else gets `403 survey_not_editable`. A survey has no organization when it was created before ownership existed or when its organization was deleted: only the sysadmin can read it or change it, and can [give it an organization](#surveys). The one exception to the session is `GET /harmonizer/downloads/:token` (see [Direct downloads](#direct-downloads)).
+Every harmonizer endpoint needs a session. A user reads the surveys of the organizations they belong to; the sysadmin reads every survey. Reading another organization's survey, or anything under it, returns `404` as if it did not exist. Each survey belongs to an organization (`organizationId`), and only the sysadmin or an `ADMIN`/`EDITOR` of that organization can change the survey or anything under it (editions, uploads, mappings, variables, recoding, reviews, dictionaries); anyone else gets `403 survey_not_editable`. Deleting the whole survey takes the sysadmin or an `ADMIN` of its organization; anyone else, its editors included, gets `403 survey_not_deletable`. A survey has no organization when it was created before ownership existed or when its organization was deleted: only the sysadmin can read it or change it, and can [give it an organization](#surveys). The one exception to the session is `GET /harmonizer/downloads/:token` (see [Direct downloads](#direct-downloads)).
 
 | Method | Path | Description |
 | --- | --- | --- |
@@ -576,7 +576,7 @@ Every harmonizer endpoint needs a session. A user reads the surveys of the organ
 | `POST` | `/harmonizer/surveys` | Create: `{ name, description?, organizationId }`. Only the sysadmin or an `ADMIN`/`EDITOR` of that organization. |
 | `GET` | `/harmonizer/surveys/:surveyId` | One survey. |
 | `PATCH` | `/harmonizer/surveys/:surveyId` | Change `name`, `description` and/or `shortName`. The sysadmin can also send `organizationId` for a survey without organization. |
-| `DELETE` | `/harmonizer/surveys/:surveyId` | Delete the survey and everything in it, including the stored files of its editions. Returns `204`. |
+| `DELETE` | `/harmonizer/surveys/:surveyId` | Delete the survey and everything in it, including the stored files of its editions. Only the sysadmin or an `ADMIN` of its organization. Returns `204`. |
 | `POST` | `/harmonizer/uploads` | Start an upload of an edition with tus (CSV, `.csv.gz` or DBF). See [Upload](#upload). |
 | `HEAD`, `PATCH`, `DELETE` | `/harmonizer/uploads/:importId` | Continue (tus `PATCH`), check (`HEAD`) or cancel (`DELETE`) an upload. |
 | `GET` | `/harmonizer/imports/:importId` | Status of an upload and of its import. See [Imports](#imports). |
@@ -618,7 +618,7 @@ Every harmonizer endpoint needs a session. A user reads the surveys of the organ
 - Sending an empty `description` in `PATCH` clears it.
 - `shortName` is the short name of the source for the notes of an analysis and its `fuente` column ("Censo 2000"). It is optional, on create and in `PATCH`; it is trimmed and an empty one clears it (`null`). Every survey object has it.
 - Renaming a survey does not change its editions, canonical variables or mappings.
-- Deleting a survey also deletes its editions, their stored Parquet files, their mappings and its canonical variables. A missing survey returns `404 survey_not_found`.
+- Deleting a survey also deletes its editions, their stored Parquet files, their mappings and its canonical variables. Only the sysadmin or an `ADMIN` of its organization can do it (`403 survey_not_deletable`); an `EDITOR` can still delete its editions one by one. A missing survey returns `404 survey_not_found`.
 - If the file of any of its editions cannot be removed, nothing is deleted and the survey returns `409 harmonizer_file_in_use`, naming that edition. See [Deleting an edition](#deleting-an-edition).
 
 ### Listing surveys

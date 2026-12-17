@@ -62,6 +62,23 @@ describe('SurveyAccessService (SDI-91)', () => {
     await expect(makeService({ surveyOrg: null }).assertCanEditSurvey(user(true), 's')).resolves.toBeUndefined();
   });
 
+  it('lets only the admins of the owning organization and the sysadmin delete a survey', async () => {
+    await expect(makeService({ surveyOrg: ORG, role: 'ADMIN' }).assertCanDeleteSurvey(user(), 's')).resolves.toBeUndefined();
+    await expect(makeService({ surveyOrg: ORG }).assertCanDeleteSurvey(user(true), 's')).resolves.toBeUndefined();
+    for (const role of ['EDITOR', 'MEMBER', null] as const) {
+      await expect(
+        makeService({ surveyOrg: ORG, role }).assertCanDeleteSurvey(user(), 's'),
+      ).rejects.toMatchObject({ status: 403, response: { code: 'survey_not_deletable' } });
+    }
+  });
+
+  it('leaves deleting a survey without an organization to the sysadmin', async () => {
+    await expect(makeService({ surveyOrg: null, role: 'ADMIN' }).assertCanDeleteSurvey(user(), 's')).rejects.toThrow(
+      ForbiddenException,
+    );
+    await expect(makeService({ surveyOrg: null }).assertCanDeleteSurvey(user(true), 's')).resolves.toBeUndefined();
+  });
+
   it('lets only the sysadmin give an organization to a survey that has none', async () => {
     await expect(
       makeService({ surveyOrg: null }).assertCanAssignOrganization(user(true), 's', ORG),
@@ -100,6 +117,7 @@ describe('SurveyAccessService (SDI-91)', () => {
 
   it('returns 404 for an unknown survey', async () => {
     await expect(makeService({}).assertCanEditSurvey(user(true), 'missing')).rejects.toThrow(NotFoundException);
+    await expect(makeService({}).assertCanDeleteSurvey(user(true), 'missing')).rejects.toThrow(NotFoundException);
   });
 });
 

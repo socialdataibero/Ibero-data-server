@@ -551,6 +551,19 @@ describe('Permission matrix (e2e)', () => {
       );
     });
 
+    it('deletes a whole survey: admins', async () => {
+      // With an edition inside: being able to delete the edition does not extend to the survey.
+      await expectStatuses(admins(204), async (actor) => {
+        const surveyId = await world.createSurvey();
+        await world.createEdition(surveyId);
+        const survey = `/harmonizer/surveys/${surveyId}`;
+        const res = await world.request(actor, 'delete', survey);
+        const left = await world.request('sysadmin', 'get', survey);
+        expect(left.status, actor).toBe(res.status === 204 ? 404 : 200);
+        return res;
+      });
+    });
+
     it('saves a harmonized view in a dataset: editors', async () => {
       const id = await world.createDataset('PRIVATE');
       await expectStatuses(editors(201), (actor) =>
@@ -576,7 +589,6 @@ describe('Permission matrix (e2e)', () => {
       ).toBe(403);
     });
 
-    it.todo('M3: deletes a whole survey: admins');
     it.todo(
       'M4: checks the permission on the source survey when saving a view',
     );

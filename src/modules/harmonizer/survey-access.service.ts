@@ -6,15 +6,18 @@ import type { AuthenticatedUser } from '../auth/jwt-payload.interface.js';
 /** Organization roles that may create and edit harmonizer surveys. */
 export const SURVEY_EDITOR_ROLES: OrgRole[] = [OrgRole.ADMIN, OrgRole.EDITOR];
 
+/** Organization roles that may delete a whole survey. Deleting one of its editions is editing it. */
+export const SURVEY_DELETER_ROLES: OrgRole[] = [OrgRole.ADMIN];
+
 /**
  * Who may change a harmonizer survey and everything under it (SDI-91): the sysadmin, or an ADMIN/EDITOR of the
- * organization that owns it.
+ * organization that owns it. Deleting the whole survey is left to the sysadmin and the ADMINs of that organization.
  *
  * Reading (survey data, codebooks, mappings, harmonized views and downloads) is limited to the sysadmin and members of
  * the owning organization.
  *
  * A survey can have no organization: those created before ownership existed, and those whose organization was deleted.
- * Only the sysadmin reads or edits them.
+ * Only the sysadmin reads, edits or deletes them.
  */
 @Injectable()
 export class SurveyAccessService {
@@ -28,7 +31,7 @@ export class SurveyAccessService {
     if (!organization) {
       throw new NotFoundException({ code: 'organization_not_found', message: 'Organization not found.' });
     }
-    if (user.isSysadmin || (await this.isEditorOf(user.id, organizationId))) return;
+    if (user.isSysadmin || (await this.hasRole(user.id, organizationId, SURVEY_EDITOR_ROLES))) return;
     throw new ForbiddenException({
       code: 'survey_org_role_required',
       message: 'Creating a survey requires the ADMIN or EDITOR role in its organization.',
@@ -36,18 +39,18 @@ export class SurveyAccessService {
   }
 
   async assertCanEditSurvey(user: AuthenticatedUser, surveyId: string): Promise<void> {
-    const survey = await this.prisma.harmonizerSurvey.findUnique({
-      where: { id: surveyId },
-      select: { organizationId: true },
-    });
-    if (!survey) {
-      throw new NotFoundException({ code: 'survey_not_found', message: 'Survey not found.' });
-    }
-    if (user.isSysadmin) return;
-    if (survey.organizationId && (await this.isEditorOf(user.id, survey.organizationId))) return;
+    if (await this.hasSurveyRole(user, surveyId, SURVEY_EDITOR_ROLES)) return;
     throw new ForbiddenException({
       code: 'survey_not_editable',
       message: 'Only the sysadmin or an ADMIN/EDITOR of the survey organization can change it.',
+    });
+  }
+
+  async assertCanDeleteSurvey(user: AuthenticatedUser, surveyId: string): Promise<void> {
+    if (await this.hasSurveyRole(user, surveyId, SURVEY_DELETER_ROLES)) return;
+    throw new ForbiddenException({
+      code: 'survey_not_deletable',
+      message: 'Only the sysadmin or an ADMIN of the survey organization can delete it.',
     });
   }
 
@@ -140,12 +143,23 @@ export class SurveyAccessService {
     await this.assertCanReadSurvey(user, codebook.surveyId);
   }
 
-  private async isEditorOf(userId: string, organizationId: string): Promise<boolean> {
+  /** Whether the user is the sysadmin or has one of `roles` in the organization that owns the survey. */
+  private async hasSurveyRole(user: AuthenticatedUser, surveyId: string, roles: OrgRole[]): Promise<boolean> {
+    const survey = await this.prisma.harmonizerSurvey.findUnique({
+      where: { id: surveyId },
+      select: { organizationId: true },
+    });
+    if (!survey) throw surveyNotFound();
+    if (user.isSysadmin) return true;
+    return survey.organizationId !== null && (await this.hasRole(user.id, survey.organizationId, roles));
+  }
+
+  private async hasRole(userId: string, organizationId: string, roles: OrgRole[]): Promise<boolean> {
     const membership = await this.prisma.organizationMember.findUnique({
       where: { userId_organizationId: { userId, organizationId } },
       select: { role: true },
     });
-    return membership !== null && SURVEY_EDITOR_ROLES.includes(membership.role);
+    return membership !== null && roles.includes(membership.role);
   }
 }
 

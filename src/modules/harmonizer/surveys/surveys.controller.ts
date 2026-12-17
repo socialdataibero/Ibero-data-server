@@ -85,7 +85,7 @@ export class SurveysController {
     @Param('surveyId') surveyId: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    await this.access.assertCanEditSurvey(user, surveyId);
+    await this.access.assertCanDeleteSurvey(user, surveyId);
     return this.surveys.removeSurvey(surveyId);
   }
 }
