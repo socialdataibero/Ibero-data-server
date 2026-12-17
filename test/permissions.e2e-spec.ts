@@ -87,6 +87,27 @@ describe('Permission matrix (e2e)', () => {
       });
     });
 
+    it('deletes an organization: only the sysadmin', async () => {
+      // `admin` is an admin of this one too: the role is not enough.
+      const slug = world.unique('org');
+      const { id } = await world.prisma.organization.create({
+        data: {
+          name: slug,
+          slug,
+          members: { create: { userId: world.userIds.admin, role: 'ADMIN' } },
+        },
+      });
+      await expectStatuses(onlySysadmin(204), (actor) =>
+        world.request(actor, 'delete', `/organizations/${id}`),
+      );
+      const gone = await world.request(
+        'sysadmin',
+        'get',
+        `/organizations/${id}`,
+      );
+      expect(gone.status).toBe(404);
+    });
+
     it('adds members and changes their role: admin and sysadmin', async () => {
       await expectStatuses(admins(201), (actor) =>
         world
@@ -134,7 +155,6 @@ describe('Permission matrix (e2e)', () => {
       }
     });
 
-    it.todo('M2: deletes an organization: only the sysadmin');
     it.todo(
       'M5: hides who the members are from anyone outside the organization',
     );

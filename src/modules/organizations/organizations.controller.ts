@@ -69,7 +69,8 @@ export class OrganizationsController {
 
   @Delete(':organizationId')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @OrgRoles(OrgRole.ADMIN)
+  @UseGuards(SysadminGuard)
+  @SysadminOnly()
   remove(@Param('organizationId') organizationId: string) {
     return this.organizationsService.remove(organizationId);
   }

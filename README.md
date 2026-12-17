@@ -200,13 +200,13 @@ Rules:
 | `POST` | `/organizations` | sysadmin | Create. |
 | `POST` | `/organizations/:organizationId/members` | `ADMIN` | Add a member or change their role. |
 | `DELETE` | `/organizations/:organizationId/members/:userId` | `ADMIN` | Remove a member. |
-| `DELETE` | `/organizations/:organizationId` | `ADMIN` | Delete the organization and everything in it. |
+| `DELETE` | `/organizations/:organizationId` | sysadmin | Delete the organization and everything in it. |
 
 Roles inside an organization: `ADMIN`, `EDITOR`, `MEMBER`.
 
 | Action | ADMIN | EDITOR | MEMBER |
 | --- | :-: | :-: | :-: |
-| Manage members, delete the organization | ✓ | | |
+| Manage members | ✓ | | |
 | Create datasets, upload resources, create and edit analyses | ✓ | ✓ | |
 | Delete datasets and analyses | ✓ | | |
 | Run queries, preview analyses, download files, open vistrace | ✓ | ✓ | ✓ |
@@ -221,6 +221,7 @@ Rules:
 - Organizations cannot be edited after creation.
 - Adding a member who already belongs to the organization updates their role. The body is `{ userId, role }`.
 - Adding an unknown user returns `404 user_not_found`. Removing or demoting the last organization administrator returns `409 last_admin`.
+- Only the sysadmin can create or delete an organization; anyone else, its `ADMIN` included, gets `403 sysadmin_required`.
 - Deleting an organization deletes its members, datasets, resources and analyses, and removes their files from storage. Its harmonizer surveys are kept without an organization, and only the sysadmin sees them and can give them [another one](#surveys).
 
 ## Datasets
