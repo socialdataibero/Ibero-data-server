@@ -79,11 +79,107 @@ describe('Permission matrix (e2e)', () => {
 
   describe('People and organizations', () => {
     it('creates an organization: only the sysadmin', async () => {
+      const { email } = await world.prisma.user.findUniqueOrThrow({
+        where: { id: world.userIds.outsider },
+      });
       await expectStatuses(onlySysadmin(201), (actor) => {
         const slug = world.unique('org');
         return world
           .request(actor, 'post', '/organizations')
-          .send({ name: slug, slug });
+          .send({ name: slug, slug, firstAdmin: { email } });
+      });
+    });
+
+    describe('creating an organization with its first admin', () => {
+      const password = 'Temporal-e2e-2026';
+      const create = (body: object) => {
+        const slug = world.unique('org');
+        return world
+          .request('sysadmin', 'post', '/organizations')
+          .send({ name: slug, slug, ...body });
+      };
+      const membersOf = (organizationId: string) =>
+        world.prisma.organizationMember.findMany({
+          where: { organizationId },
+          select: { userId: true, role: true },
+        });
+
+      it('creates the account of a new person, who is its only member', async () => {
+        const email = world.uniqueEmail('first-admin');
+        const res = await create({
+          firstAdmin: { email, fullName: 'E2E first admin', password },
+        });
+        expect(res.status).toBe(201);
+        expect(res.body.firstAdmin.accountCreated).toBe(true);
+        // The sysadmin who created it is not a member.
+        expect(await membersOf(res.body.id)).toEqual([
+          { userId: res.body.firstAdmin.userId, role: 'ADMIN' },
+        ]);
+        const { accessToken } = await world.must(
+          world
+            .request('anonymous', 'post', '/auth/login')
+            .send({ email, password }),
+        );
+        expect(accessToken).toEqual(expect.any(String));
+      });
+
+      it('makes an existing account its admin without changing it', async () => {
+        const userId = world.userIds.member;
+        const before = await world.prisma.user.findUniqueOrThrow({
+          where: { id: userId },
+        });
+        const res = await create({
+          firstAdmin: {
+            email: before.email.toUpperCase(),
+            fullName: 'Another name',
+            password,
+          },
+        });
+        expect(res.body.firstAdmin).toEqual({ userId, accountCreated: false });
+        expect(await membersOf(res.body.id)).toEqual([
+          { userId, role: 'ADMIN' },
+        ]);
+        expect(
+          await world.prisma.user.findUniqueOrThrow({ where: { id: userId } }),
+        ).toEqual(before);
+      });
+
+      it('lets the sysadmin name themselves', async () => {
+        const { email } = await world.prisma.user.findUniqueOrThrow({
+          where: { id: world.userIds.sysadmin },
+        });
+        const res = await create({ firstAdmin: { email } });
+        expect(await membersOf(res.body.id)).toEqual([
+          { userId: world.userIds.sysadmin, role: 'ADMIN' },
+        ]);
+      });
+
+      it('leaves neither organization nor account when it fails', async () => {
+        const email = world.uniqueEmail('failed');
+        const taken = world.unique('org');
+        await world.prisma.organization.create({
+          data: { name: taken, slug: taken },
+        });
+        const attempts: [object, number, string][] = [
+          [{}, 400, 'validation_error'],
+          [{ firstAdmin: { email } }, 400, 'new_account_details_required'],
+          [
+            {
+              name: taken,
+              slug: taken,
+              firstAdmin: { email, fullName: 'E2E', password },
+            },
+            409,
+            'organization_slug_taken',
+          ],
+        ];
+        const organizations = await world.prisma.organization.count();
+        for (const [body, status, code] of attempts) {
+          const res = await create(body);
+          expect([res.status, res.body.code]).toEqual([status, code]);
+        }
+        expect(await world.prisma.organization.count()).toBe(organizations);
+        expect(await world.prisma.user.count({ where: { email } })).toBe(0);
       });
     });
 
@@ -333,8 +429,6 @@ describe('Permission matrix (e2e)', () => {
         }),
       );
     });
-
-    it.todo('M8: asks for the first admin when creating an organization');
   });
 
   describe('Datasets and analyses', () => {

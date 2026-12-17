@@ -123,6 +123,22 @@ describe('OrganizationsService membership protections', () => {
       .rejects.toMatchObject({ status: 404, response: { code: 'user_not_found' } });
     expect(tx.organizationMember.upsert).not.toHaveBeenCalled();
   });
+  it('creates the first admin account in the same transaction as the organization', async () => {
+    // If creating the organization fails, rolling back the transaction must also take the account away.
+    const tx = {
+      organization: { findUnique: vi.fn(async () => null), create: vi.fn(async () => Promise.reject(new Error('db down'))) },
+      user: { findMany: vi.fn(async () => []), create: vi.fn(async () => ({ id: 'new' })) },
+    };
+    const prisma = { user: { findMany: vi.fn(async () => []) }, $transaction: (fn: any) => fn(tx) };
+    const service = new OrganizationsService(prisma as any, {} as any);
+    const firstAdmin = { email: 'ana@example.com', fullName: 'Ana', password: 'Longphrase123' };
+    await expect(service.create({ name: 'Ibero', slug: 'ibero', firstAdmin })).rejects.toThrow('db down');
+    expect(tx.user.create).toHaveBeenCalledTimes(1);
+    expect(tx.organization.create.mock.calls[0]).toMatchObject([
+      { data: { members: { create: { userId: 'new', role: 'ADMIN' } } } },
+    ]);
+  });
+
   it('does not take a similar email for the same person when adding by email', async () => {
     // The database matches with ILIKE, where the `_` of ana_p@… also finds anaXp@….
     const findMany = vi.fn(async () => [{ id: 'other', email: 'anaXp@example.com' }]);

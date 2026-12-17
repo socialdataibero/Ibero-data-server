@@ -8,6 +8,7 @@ import { SALT_ROUNDS } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/jwt-payload.interface.js';
 import type { AddMemberDto } from './dto/add-member.dto.js';
 import type { AddMemberByEmailDto } from './dto/add-member-by-email.dto.js';
+import type { PersonDto } from './dto/person.dto.js';
 
 export type OrganizationSort = 'recent' | 'name-asc' | 'name-desc' | 'datasets-desc' | 'members-desc';
 
@@ -22,6 +23,13 @@ export interface ListOrganizationsParams {
 
 /** What the members of an organization see of each other. */
 const MEMBER_USER = { select: { id: true, email: true, fullName: true } } as const;
+
+/** A new account, ready to save. */
+interface NewAccount {
+  email: string;
+  fullName: string;
+  passwordHash: string;
+}
 
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 200;
@@ -123,24 +131,32 @@ export class OrganizationsService {
     return org;
   }
 
-  async create(dto: CreateOrganizationDto, creatorId: string) {
-    const existingSlug = await this.prisma.organization.findUnique({ where: { slug: dto.slug } });
-    if (existingSlug) {
-      throw new ConflictException({
-        code: 'organization_slug_taken',
-        message: 'An organization with that slug already exists.',
+  /**
+   * Creates the organization with its first ADMIN, all or nothing: if it fails, neither the organization nor a new
+   * account is left. The first admin is found or created like a person added by email; whoever creates the
+   * organization is not made a member unless they name themselves.
+   */
+  async create(dto: CreateOrganizationDto) {
+    return this.retryOnUniqueConflict(async () => {
+      const newAccount = await this.prepareAccount(dto.firstAdmin);
+      return this.prisma.$transaction(async (tx) => {
+        if (await tx.organization.findUnique({ where: { slug: dto.slug }, select: { id: true } })) {
+          throw new ConflictException({
+            code: 'organization_slug_taken',
+            message: 'An organization with that slug already exists.',
+          });
+        }
+        const { userId, accountCreated } = await this.resolveAccount(tx, dto.firstAdmin.email, newAccount);
+        const organization = await tx.organization.create({
+          data: {
+            name: dto.name,
+            slug: dto.slug,
+            description: dto.description,
+            members: { create: { userId, role: OrgRole.ADMIN } },
+          },
+        });
+        return { ...organization, firstAdmin: { userId, accountCreated } };
       });
-    }
-
-    return this.prisma.organization.create({
-      data: {
-        name: dto.name,
-        slug: dto.slug,
-        description: dto.description,
-        members: {
-          create: { userId: creatorId, role: OrgRole.ADMIN },
-        },
-      },
     });
   }
 
@@ -165,51 +181,73 @@ export class OrganizationsService {
    * organizations, so an admin of one cannot touch its name or password. Without an account, one is created.
    */
   async addMemberByEmail(organizationId: string, dto: AddMemberByEmailDto) {
+    return this.retryOnUniqueConflict(async () => {
+      const newAccount = await this.prepareAccount(dto);
+      return this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${organizationId} FOR UPDATE`;
+        const { userId, accountCreated } = await this.resolveAccount(tx, dto.email, newAccount, async (existingId) => {
+          const membership = await tx.organizationMember.findUnique({
+            where: { userId_organizationId: { userId: existingId, organizationId } },
+            select: { id: true },
+          });
+          if (membership) {
+            throw new ConflictException({
+              code: 'already_member',
+              message: 'That person already belongs to the organization.',
+            });
+          }
+        });
+        const member = await tx.organizationMember.create({
+          data: { organizationId, userId, role: dto.role },
+          include: { user: MEMBER_USER },
+        });
+        return { ...member, accountCreated };
+      });
+    });
+  }
+
+  /**
+   * Runs `operation` once more if a unique value was taken by another request in between (an account for the same
+   * email, or the same slug): the second time it finds what the other one created.
+   */
+  private async retryOnUniqueConflict<T>(operation: () => Promise<T>): Promise<T> {
     try {
-      return await this.linkOrCreateMember(organizationId, dto);
+      return await operation();
     } catch (error) {
-      // Another request created the account in between: now it exists, so it is linked like any other.
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-        return this.linkOrCreateMember(organizationId, dto);
-      }
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') return operation();
       throw error;
     }
   }
 
-  private async linkOrCreateMember(organizationId: string, { email, role, fullName, password }: AddMemberByEmailDto) {
-    // Hashed before the transaction, which holds a lock on the organization.
-    const isNew = (await this.findAccountId(this.prisma, email)) === null;
-    const newAccount =
-      isNew && fullName && password ? { email, fullName, passwordHash: await bcrypt.hash(password, SALT_ROUNDS) } : null;
+  /** The account to create if the email has none and the details came. Hashed before any transaction takes a lock. */
+  private async prepareAccount({ email, fullName, password }: PersonDto): Promise<NewAccount | null> {
+    if (!fullName || !password || (await this.findAccountId(this.prisma, email)) !== null) return null;
+    return { email, fullName, passwordHash: await bcrypt.hash(password, SALT_ROUNDS) };
+  }
 
-    return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${organizationId} FOR UPDATE`;
-      const existingId = await this.findAccountId(tx, email);
-      if (existingId === null && !newAccount) {
-        throw new BadRequestException({
-          code: 'new_account_details_required',
-          message: 'No account has that email: send fullName and password to create it.',
-        });
-      }
-      if (existingId !== null) {
-        const membership = await tx.organizationMember.findUnique({
-          where: { userId_organizationId: { userId: existingId, organizationId } },
-          select: { id: true },
-        });
-        if (membership) {
-          throw new ConflictException({
-            code: 'already_member',
-            message: 'That person already belongs to the organization.',
-          });
-        }
-      }
-      const userId = existingId ?? (await tx.user.create({ data: newAccount!, select: { id: true } })).id;
-      const member = await tx.organizationMember.create({
-        data: { organizationId, userId, role },
-        include: { user: MEMBER_USER },
+  /**
+   * The account of that email, created from `newAccount` if it has none. An existing account is never changed: it is
+   * the same one in all its organizations. `checkExisting` can still reject it.
+   */
+  private async resolveAccount(
+    tx: Prisma.TransactionClient,
+    email: string,
+    newAccount: NewAccount | null,
+    checkExisting?: (userId: string) => Promise<void>,
+  ): Promise<{ userId: string; accountCreated: boolean }> {
+    const existingId = await this.findAccountId(tx, email);
+    if (existingId !== null) {
+      await checkExisting?.(existingId);
+      return { userId: existingId, accountCreated: false };
+    }
+    if (!newAccount) {
+      throw new BadRequestException({
+        code: 'new_account_details_required',
+        message: 'No account has that email: send fullName and password to create it.',
       });
-      return { ...member, accountCreated: existingId === null };
-    });
+    }
+    const { id } = await tx.user.create({ data: newAccount, select: { id: true } });
+    return { userId: id, accountCreated: true };
   }
 
   /**

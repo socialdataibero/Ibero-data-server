@@ -182,7 +182,7 @@ Heavy work runs outside the API, in a worker process (`src/worker.ts`), so a job
 
 Rules:
 
-- There is no public sign-up (SDI-111). Accounts are created by the sysadmin here, or by an organization's `ADMIN` when [adding a person](#organizations-and-roles) who has none. Required fields: `email` (valid email), `password` (10+ characters with at least one letter and one digit), `fullName` (2+ characters).
+- There is no public sign-up (SDI-111). Accounts are created by the sysadmin here or when creating an organization, or by an organization's `ADMIN` when [adding a person](#organizations-and-roles) who has none. Required fields: `email` (valid email), `password` (10+ characters with at least one letter and one digit), `fullName` (2+ characters).
 - Emails are unique. A repeated email returns `409 email_already_registered`.
 - New users are never sysadmins. The only sysadmin path is the seed.
 - The session token is a JWT valid for 7 days. Send it as `Authorization: Bearer <token>`.
@@ -197,7 +197,7 @@ Rules:
 | `GET` | `/organizations` | any user | List. Supports `q`, `term`, `limit`, `offset`, and `sort`: `recent` (default), `name-asc`, `name-desc`, `datasets-desc`, `members-desc`. |
 | `GET` | `/organizations/recent` | any user | The 5 most recent organizations. |
 | `GET` | `/organizations/:organizationId` | any user | One organization, with how many datasets and members it has (`_count`). Its members and the sysadmin also get `members`. |
-| `POST` | `/organizations` | sysadmin | Create. |
+| `POST` | `/organizations` | sysadmin | Create, with its first admin. |
 | `POST` | `/organizations/:organizationId/members` | `ADMIN` | Add a member or change their role. |
 | `POST` | `/organizations/:organizationId/members/by-email` | `ADMIN` | Add a person by email, creating their account if they have none. |
 | `DELETE` | `/organizations/:organizationId/members/:userId` | `ADMIN` | Remove a member. |
@@ -217,7 +217,8 @@ Rules:
 - Every route with `:organizationId` first checks that the organization exists and returns `404 organization_not_found` if it does not. This happens before the role check, so it applies to sysadmins too, and a missing organization never returns `403`.
 - A sysadmin passes every role check in every organization.
 - "Any user" means any logged-in user, member or not.
-- The sysadmin who creates an organization becomes its first `ADMIN`.
+- **Creating an organization.** The body is `{ name, slug, description?, firstAdmin: { email, fullName?, password? } }`. `firstAdmin` is required (`400 validation_error` without it) and becomes its only member, as `ADMIN`. It is found or created exactly like a person [added by email](#organizations-and-roles): an existing account is not changed, and an email with no account needs `fullName` and a temporary `password` (`400 new_account_details_required`). The sysadmin who creates it is not a member unless they give their own email. The response is the organization plus `firstAdmin: { userId, accountCreated }`.
+- Creating an organization is all or nothing: when it fails, neither the organization nor a new account is left.
 - Organization fields: `name` (2+ characters), `slug` (unique, slug format), optional `description`. A taken slug returns `409 organization_slug_taken`.
 - Organizations cannot be edited after creation.
 - `members` lists each member's role, name and email, by role (`ADMIN` first) and then by name. Only the members of the organization and the sysadmin get it: for anyone else the property is missing, and only the count shows.

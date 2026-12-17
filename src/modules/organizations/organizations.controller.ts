@@ -53,8 +53,8 @@ export class OrganizationsController {
   @Post()
   @UseGuards(SysadminGuard)
   @SysadminOnly()
-  create(@Body() dto: CreateOrganizationDto, @CurrentUser() user: AuthenticatedUser) {
-    return this.organizationsService.create(dto, user.id);
+  create(@Body() dto: CreateOrganizationDto) {
+    return this.organizationsService.create(dto);
   }
 
   @Post(':organizationId/members')

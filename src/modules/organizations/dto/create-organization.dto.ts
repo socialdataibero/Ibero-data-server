@@ -1,4 +1,6 @@
-import { IsOptional, IsString, Matches, MinLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsDefined, IsOptional, IsString, Matches, MinLength, ValidateNested } from 'class-validator';
+import { PersonDto } from './person.dto.js';
 
 export class CreateOrganizationDto {
   @IsString()
@@ -12,4 +14,10 @@ export class CreateOrganizationDto {
   @IsOptional()
   @IsString()
   description?: string;
+
+  /** Its first ADMIN. Every organization has one from the start. */
+  @IsDefined()
+  @ValidateNested()
+  @Type(() => PersonDto)
+  firstAdmin!: PersonDto;
 }
