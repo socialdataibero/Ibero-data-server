@@ -101,7 +101,7 @@ describe('OrganizationsService membership protections', () => {
         upsert: vi.fn(async () => ({})), delete: vi.fn(async () => ({})),
       },
     };
-    const prisma = { organization: { findUnique: vi.fn(async () => ({ id: 'org', members })) }, $transaction: (fn: any) => fn(tx) };
+    const prisma = { organization: { findUnique: vi.fn(async () => ({ id: 'org', _count: { datasets: 0, members: members.length }, members })) }, $transaction: (fn: any) => fn(tx) };
     return { service: new OrganizationsService(prisma as any, {} as any), tx };
   }
   it('blocks removing or demoting the last admin', async () => {
@@ -123,11 +123,14 @@ describe('OrganizationsService membership protections', () => {
       .rejects.toMatchObject({ status: 404, response: { code: 'user_not_found' } });
     expect(tx.organizationMember.upsert).not.toHaveBeenCalled();
   });
-  it('shows emails only to members and sysadmins', async () => {
+  it('shows who the members are only to members and sysadmins', async () => {
     const { service } = setup({ a: 'ADMIN' });
     const viewer = { id: 'outsider', email: 'x@example.com', fullName: 'X', isSysadmin: false, tokenVersion: 0 };
-    expect((await service.findOne('org', viewer)).members[0].user).not.toHaveProperty('email');
-    expect((await service.findOne('org', { ...viewer, id: 'a' })).members[0].user).toHaveProperty('email');
-    expect((await service.findOne('org', { ...viewer, isSysadmin: true })).members[0].user).toHaveProperty('email');
+    expect(await service.findOne('org', viewer)).toEqual({ id: 'org', _count: { datasets: 0, members: 1 } });
+    for (const insider of [{ ...viewer, id: 'a' }, { ...viewer, isSysadmin: true }]) {
+      expect(await service.findOne('org', insider)).toMatchObject({
+        members: [{ role: 'ADMIN', user: { fullName: 'a', email: 'a@example.com' } }],
+      });
+    }
   });
 });

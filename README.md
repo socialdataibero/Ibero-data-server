@@ -196,7 +196,7 @@ Rules:
 | --- | --- | --- | --- |
 | `GET` | `/organizations` | any user | List. Supports `q`, `term`, `limit`, `offset`, and `sort`: `recent` (default), `name-asc`, `name-desc`, `datasets-desc`, `members-desc`. |
 | `GET` | `/organizations/recent` | any user | The 5 most recent organizations. |
-| `GET` | `/organizations/:organizationId` | any user | One organization, with its members (id and name, plus email for members and sysadmins). |
+| `GET` | `/organizations/:organizationId` | any user | One organization, with how many datasets and members it has (`_count`). Its members and the sysadmin also get `members`. |
 | `POST` | `/organizations` | sysadmin | Create. |
 | `POST` | `/organizations/:organizationId/members` | `ADMIN` | Add a member or change their role. |
 | `DELETE` | `/organizations/:organizationId/members/:userId` | `ADMIN` | Remove a member. |
@@ -219,6 +219,7 @@ Rules:
 - The sysadmin who creates an organization becomes its first `ADMIN`.
 - Organization fields: `name` (2+ characters), `slug` (unique, slug format), optional `description`. A taken slug returns `409 organization_slug_taken`.
 - Organizations cannot be edited after creation.
+- `members` lists each member's role, name and email, by role (`ADMIN` first) and then by name. Only the members of the organization and the sysadmin get it: for anyone else the property is missing, and only the count shows.
 - Adding a member who already belongs to the organization updates their role. The body is `{ userId, role }`.
 - Adding an unknown user returns `404 user_not_found`. Removing or demoting the last organization administrator returns `409 last_admin`.
 - Only the sysadmin can create or delete an organization; anyone else, its `ADMIN` included, gets `403 sysadmin_required`.

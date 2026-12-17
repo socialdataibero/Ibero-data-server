@@ -155,9 +155,48 @@ describe('Permission matrix (e2e)', () => {
       }
     });
 
-    it.todo(
-      'M5: hides who the members are from anyone outside the organization',
-    );
+    it('views who the members are: members; anyone else only gets how many', async () => {
+      const path = `/organizations/${world.orgA}`;
+      const bodies: Partial<Record<Actor, request.Response['body']>> = {};
+      await expectStatuses(
+        { ...everyone(200), anonymous: 401 },
+        async (actor) => {
+          const res = await world.request(actor, 'get', path);
+          bodies[actor] = res.body;
+          return res;
+        },
+      );
+      const members = await world.prisma.organizationMember.findMany({
+        where: { organizationId: world.orgA },
+        include: { user: true },
+      });
+      for (const actor of ['member', 'editor', 'admin', 'sysadmin'] as const) {
+        const listed = bodies[actor].members.map(
+          (member: {
+            role: string;
+            user: { fullName: string; email: string };
+          }) => [member.role, member.user.fullName, member.user.email],
+        );
+        expect(listed, actor).toHaveLength(members.length);
+        expect(listed, actor).toEqual(
+          expect.arrayContaining(
+            members.map(({ role, user }) => [role, user.fullName, user.email]),
+          ),
+        );
+        expect(listed[0][0], actor).toBe('ADMIN');
+      }
+      for (const actor of ['outsider', 'adminOfB'] as const) {
+        expect(bodies[actor]._count.members, actor).toBe(members.length);
+        // Nothing in the whole answer identifies a member.
+        const text = JSON.stringify(bodies[actor]);
+        for (const { userId, user } of members) {
+          for (const secret of [userId, user.fullName, user.email]) {
+            expect(text.includes(secret), `${actor}: ${secret}`).toBe(false);
+          }
+        }
+      }
+    });
+
     it.todo('M6: lets an admin register people in their organization');
     it.todo('M8: asks for the first admin when creating an organization');
   });

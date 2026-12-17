@@ -91,10 +91,18 @@ export class OrganizationsService {
     });
   }
 
+  /** One organization. Who its members are is only for them and the sysadmin; everyone else gets the count. */
   async findOne(id: string, viewer?: AuthenticatedUser) {
     const org = await this.prisma.organization.findUnique({
       where: { id },
-      include: { members: { include: { user: { select: { id: true, email: true, fullName: true } } } } },
+      include: {
+        _count: { select: { datasets: true, members: true } },
+        members: {
+          include: { user: { select: { id: true, email: true, fullName: true } } },
+          // The role sorts as the enum is declared: ADMIN, EDITOR, MEMBER.
+          orderBy: [{ role: 'asc' }, { user: { fullName: 'asc' } }],
+        },
+      },
     });
     if (!org) {
       throw new NotFoundException({
@@ -103,10 +111,8 @@ export class OrganizationsService {
       });
     }
     if (viewer && !viewer.isSysadmin && !org.members.some((member) => member.userId === viewer.id)) {
-      return { ...org, members: org.members.map(({ user, ...member }) => {
-        const { email: _email, ...publicUser } = user;
-        return { ...member, user: publicUser };
-      }) };
+      const { members: _members, ...publicOrganization } = org;
+      return publicOrganization;
     }
     return org;
   }
