@@ -182,7 +182,7 @@ Heavy work runs outside the API, in a worker process (`src/worker.ts`), so a job
 
 Rules:
 
-- Only sysadmins create accounts (SDI-111). Required fields: `email` (valid email), `password` (10+ characters with at least one letter and one digit), `fullName` (2+ characters).
+- There is no public sign-up (SDI-111). Accounts are created by the sysadmin here, or by an organization's `ADMIN` when [adding a person](#organizations-and-roles) who has none. Required fields: `email` (valid email), `password` (10+ characters with at least one letter and one digit), `fullName` (2+ characters).
 - Emails are unique. A repeated email returns `409 email_already_registered`.
 - New users are never sysadmins. The only sysadmin path is the seed.
 - The session token is a JWT valid for 7 days. Send it as `Authorization: Bearer <token>`.
@@ -199,6 +199,7 @@ Rules:
 | `GET` | `/organizations/:organizationId` | any user | One organization, with how many datasets and members it has (`_count`). Its members and the sysadmin also get `members`. |
 | `POST` | `/organizations` | sysadmin | Create. |
 | `POST` | `/organizations/:organizationId/members` | `ADMIN` | Add a member or change their role. |
+| `POST` | `/organizations/:organizationId/members/by-email` | `ADMIN` | Add a person by email, creating their account if they have none. |
 | `DELETE` | `/organizations/:organizationId/members/:userId` | `ADMIN` | Remove a member. |
 | `DELETE` | `/organizations/:organizationId` | sysadmin | Delete the organization and everything in it. |
 
@@ -221,7 +222,12 @@ Rules:
 - Organizations cannot be edited after creation.
 - `members` lists each member's role, name and email, by role (`ADMIN` first) and then by name. Only the members of the organization and the sysadmin get it: for anyone else the property is missing, and only the count shows.
 - Adding a member who already belongs to the organization updates their role. The body is `{ userId, role }`.
-- Adding an unknown user returns `404 user_not_found`. Removing or demoting the last organization administrator returns `409 last_admin`.
+- **Adding a person by email.** `POST .../members/by-email` takes `{ email, role, fullName?, password? }` and returns the new member as in `members`, plus `accountCreated`.
+  - If the email has an account (whatever its case), it is added as it is: `fullName` and `password` are ignored, because the account is the same one in all its organizations.
+  - If it has none, one is created with `fullName` and `password`, with the same rules as `/auth/register`. Without them it returns `400 new_account_details_required`. The password is temporary: there are no emails, so whoever adds the person hands it over, and the person changes it in their profile.
+  - Someone who is already a member returns `409 already_member` and keeps their role.
+  - Attempts are limited together with those of logging in: 10 per email and 100 in total from the same address every 15 minutes (`429 rate_limited`).
+- Adding an unknown user by `userId` returns `404 user_not_found`. Removing or demoting the last organization administrator returns `409 last_admin`.
 - Only the sysadmin can create or delete an organization; anyone else, its `ADMIN` included, gets `403 sysadmin_required`.
 - Deleting an organization deletes its members, datasets, resources and analyses, and removes their files from storage. Its harmonizer surveys are kept without an organization, and only the sysadmin sees them and can give them [another one](#surveys).
 

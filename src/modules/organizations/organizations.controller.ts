@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { OrgRole } from '@prisma/client';
+import { AuthRateLimitGuard } from '../auth/auth-rate-limit.guard.js';
 import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard.js';
 import { OrgRolesGuard } from '../../shared/guards/org-roles.guard.js';
 import { OrgRoles } from '../../shared/decorators/org-roles.decorator.js';
@@ -10,6 +11,7 @@ import type { AuthenticatedUser } from '../auth/jwt-payload.interface.js';
 import { OrganizationsService, type OrganizationSort } from './organizations.service.js';
 import { CreateOrganizationDto } from './dto/create-organization.dto.js';
 import { AddMemberDto } from './dto/add-member.dto.js';
+import { AddMemberByEmailDto } from './dto/add-member-by-email.dto.js';
 
 function parseTerms(value: string | string[] | undefined): string[] {
   if (!value) return [];
@@ -59,6 +61,14 @@ export class OrganizationsController {
   @OrgRoles(OrgRole.ADMIN)
   addMember(@Param('organizationId') organizationId: string, @Body() dto: AddMemberDto) {
     return this.organizationsService.addMember(organizationId, dto);
+  }
+
+  /** Adds a person by email and creates their account if they have none. Limited like creating an account. */
+  @Post(':organizationId/members/by-email')
+  @OrgRoles(OrgRole.ADMIN)
+  @UseGuards(AuthRateLimitGuard)
+  addMemberByEmail(@Param('organizationId') organizationId: string, @Body() dto: AddMemberByEmailDto) {
+    return this.organizationsService.addMemberByEmail(organizationId, dto);
   }
 
   @Delete(':organizationId/members/:userId')

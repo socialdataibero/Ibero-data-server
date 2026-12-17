@@ -149,6 +149,11 @@ export class PermissionsWorld {
     return `${PREFIX}${this.run}-${name}-${this.sequence}`;
   }
 
+  /** An email with no account. An account created with it is deleted at the end. */
+  uniqueEmail(name: string): string {
+    return `${this.unique(name)}${EMAIL_DOMAIN}`;
+  }
+
   /** An unsent request with the session of `actor`, to add a body or a file to it. */
   request(actor: Actor, method: Method, path: string): request.Test {
     const req = request(this.app.getHttpServer())[method](path);

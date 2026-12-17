@@ -197,7 +197,143 @@ describe('Permission matrix (e2e)', () => {
       }
     });
 
-    it.todo('M6: lets an admin register people in their organization');
+    it('registers people in an organization: admin and sysadmin', async () => {
+      const path = `/organizations/${world.orgA}/members/by-email`;
+      const password = 'Temporal-e2e-2026';
+      const created: string[] = [];
+      await expectStatuses(admins(201), async (actor) => {
+        const email = world.uniqueEmail('person');
+        const res = await world
+          .request(actor, 'post', path)
+          .send({ email, role: 'EDITOR', fullName: 'E2E person', password });
+        const account = await world.prisma.user.findUnique({
+          where: { email },
+        });
+        // Whoever is refused leaves no account behind.
+        expect(account !== null, actor).toBe(res.status === 201);
+        if (res.status === 201) {
+          expect(res.body).toMatchObject({
+            role: 'EDITOR',
+            accountCreated: true,
+          });
+          expect(JSON.stringify(res.body)).not.toContain('password');
+          expect(account!.isSysadmin).toBe(false);
+          created.push(email);
+        }
+        return res;
+      });
+      for (const email of created) {
+        const { accessToken } = await world.must(
+          world
+            .request('anonymous', 'post', '/auth/login')
+            .send({ email, password }),
+        );
+        const memberships = await world.must(
+          world
+            .request('anonymous', 'get', '/users/me/organizations')
+            .set('Authorization', `Bearer ${accessToken}`),
+        );
+        expect(memberships).toMatchObject([
+          { role: 'EDITOR', organizationId: world.orgA },
+        ]);
+      }
+    });
+
+    it('adds someone who has an account without changing it', async () => {
+      const path = `/organizations/${world.orgA}/members/by-email`;
+      const userId = world.userIds.adminOfB;
+      const find = () =>
+        world.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+      const before = await find();
+      const person = {
+        email: before.email.toUpperCase(),
+        role: 'MEMBER',
+        fullName: 'Another name',
+        password: 'Another-pass-2026',
+      };
+      try {
+        const added = await world.must(
+          world.request('admin', 'post', path).send(person),
+        );
+        expect(added).toMatchObject({
+          userId,
+          role: 'MEMBER',
+          accountCreated: false,
+          user: { fullName: before.fullName, email: before.email },
+        });
+        expect(await find()).toEqual(before);
+
+        const again = await world
+          .request('admin', 'post', path)
+          .send({ ...person, role: 'ADMIN' });
+        expect([again.status, again.body.code]).toEqual([
+          409,
+          'already_member',
+        ]);
+        const membership = { userId, organizationId: world.orgA };
+        expect(
+          await world.prisma.organizationMember.findUniqueOrThrow({
+            where: { userId_organizationId: membership },
+          }),
+        ).toMatchObject({ role: 'MEMBER' });
+      } finally {
+        await world.prisma.organizationMember.deleteMany({
+          where: { userId, organizationId: world.orgA },
+        });
+      }
+    });
+
+    it('asks for the name and password of someone who has no account', async () => {
+      const email = world.uniqueEmail('incomplete');
+      const path = `/organizations/${world.orgA}/members/by-email`;
+      for (const extra of [{}, { fullName: 'E2E' }]) {
+        const res = await world
+          .request('admin', 'post', path)
+          .send({ email, role: 'MEMBER', ...extra });
+        expect([res.status, res.body.code]).toEqual([
+          400,
+          'new_account_details_required',
+        ]);
+      }
+      expect(await world.prisma.user.count({ where: { email } })).toBe(0);
+    });
+
+    it('creates one account when two organizations register the same person at once', async () => {
+      const person = {
+        email: world.uniqueEmail('twice'),
+        role: 'MEMBER',
+        fullName: 'E2E twice',
+        password: 'Temporal-e2e-2026',
+      };
+      const responses = await Promise.all(
+        [world.orgA, world.orgB].map((id) =>
+          world
+            .request(
+              'sysadmin',
+              'post',
+              `/organizations/${id}/members/by-email`,
+            )
+            .send(person),
+        ),
+      );
+      expect(responses.map((res) => res.status)).toEqual([201, 201]);
+      expect(responses.map((res) => res.body.accountCreated).sort()).toEqual([
+        false,
+        true,
+      ]);
+      expect(responses[0].body.userId).toBe(responses[1].body.userId);
+    });
+
+    it('keeps creating accounts without an organization to the sysadmin', async () => {
+      await expectStatuses(onlySysadmin(201), (actor) =>
+        world.request(actor, 'post', '/auth/register').send({
+          email: world.uniqueEmail('register'),
+          fullName: 'E2E register',
+          password: 'Temporal-e2e-2026',
+        }),
+      );
+    });
+
     it.todo('M8: asks for the first admin when creating an organization');
   });
 

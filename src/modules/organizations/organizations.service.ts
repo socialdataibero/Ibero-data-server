@@ -1,10 +1,13 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { OrgRole, type Prisma } from '@prisma/client';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { OrgRole, Prisma } from '@prisma/client';
+import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { LocalStorageService } from '../storage/local-storage.service.js';
 import type { CreateOrganizationDto } from './dto/create-organization.dto.js';
+import { SALT_ROUNDS } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/jwt-payload.interface.js';
 import type { AddMemberDto } from './dto/add-member.dto.js';
+import type { AddMemberByEmailDto } from './dto/add-member-by-email.dto.js';
 
 export type OrganizationSort = 'recent' | 'name-asc' | 'name-desc' | 'datasets-desc' | 'members-desc';
 
@@ -16,6 +19,9 @@ export interface ListOrganizationsParams {
   limit?: number;
   offset?: number;
 }
+
+/** What the members of an organization see of each other. */
+const MEMBER_USER = { select: { id: true, email: true, fullName: true } } as const;
 
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 200;
@@ -98,7 +104,7 @@ export class OrganizationsService {
       include: {
         _count: { select: { datasets: true, members: true } },
         members: {
-          include: { user: { select: { id: true, email: true, fullName: true } } },
+          include: { user: MEMBER_USER },
           // The role sorts as the enum is declared: ADMIN, EDITOR, MEMBER.
           orderBy: [{ role: 'asc' }, { user: { fullName: 'asc' } }],
         },
@@ -152,6 +158,72 @@ export class OrganizationsService {
         update: { role: dto.role },
       });
     });
+  }
+
+  /**
+   * Adds a person by email. An account that exists is only linked, never changed: it is the same one in all its
+   * organizations, so an admin of one cannot touch its name or password. Without an account, one is created.
+   */
+  async addMemberByEmail(organizationId: string, dto: AddMemberByEmailDto) {
+    try {
+      return await this.linkOrCreateMember(organizationId, dto);
+    } catch (error) {
+      // Another request created the account in between: now it exists, so it is linked like any other.
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        return this.linkOrCreateMember(organizationId, dto);
+      }
+      throw error;
+    }
+  }
+
+  private async linkOrCreateMember(organizationId: string, { email, role, fullName, password }: AddMemberByEmailDto) {
+    // Hashed before the transaction, which holds a lock on the organization.
+    const isNew = (await this.findAccountId(this.prisma, email)) === null;
+    const newAccount =
+      isNew && fullName && password ? { email, fullName, passwordHash: await bcrypt.hash(password, SALT_ROUNDS) } : null;
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${organizationId} FOR UPDATE`;
+      const existingId = await this.findAccountId(tx, email);
+      if (existingId === null && !newAccount) {
+        throw new BadRequestException({
+          code: 'new_account_details_required',
+          message: 'No account has that email: send fullName and password to create it.',
+        });
+      }
+      if (existingId !== null) {
+        const membership = await tx.organizationMember.findUnique({
+          where: { userId_organizationId: { userId: existingId, organizationId } },
+          select: { id: true },
+        });
+        if (membership) {
+          throw new ConflictException({
+            code: 'already_member',
+            message: 'That person already belongs to the organization.',
+          });
+        }
+      }
+      const userId = existingId ?? (await tx.user.create({ data: newAccount!, select: { id: true } })).id;
+      const member = await tx.organizationMember.create({
+        data: { organizationId, userId, role },
+        include: { user: MEMBER_USER },
+      });
+      return { ...member, accountCreated: existingId === null };
+    });
+  }
+
+  /**
+   * The account with that email, whatever its case: `Ana@…` and `ana@…` are the same person, and creating a second
+   * account would split them in two. The exact spelling wins if both exist.
+   */
+  private async findAccountId(db: Prisma.TransactionClient, email: string): Promise<string | null> {
+    const similar = await db.user.findMany({
+      where: { email: { equals: email, mode: 'insensitive' } },
+      select: { id: true, email: true },
+    });
+    // The database compares with ILIKE, where `_` in an email matches any character.
+    const same = similar.filter((user) => user.email.toLowerCase() === email.toLowerCase());
+    return (same.find((user) => user.email === email) ?? same[0])?.id ?? null;
   }
 
   async removeMember(organizationId: string, userId: string) {

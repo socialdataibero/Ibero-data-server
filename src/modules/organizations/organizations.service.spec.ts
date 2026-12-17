@@ -123,6 +123,24 @@ describe('OrganizationsService membership protections', () => {
       .rejects.toMatchObject({ status: 404, response: { code: 'user_not_found' } });
     expect(tx.organizationMember.upsert).not.toHaveBeenCalled();
   });
+  it('does not take a similar email for the same person when adding by email', async () => {
+    // The database matches with ILIKE, where the `_` of ana_p@… also finds anaXp@….
+    const findMany = vi.fn(async () => [{ id: 'other', email: 'anaXp@example.com' }]);
+    const tx = {
+      $queryRaw: vi.fn(async () => []),
+      user: { findMany, create: vi.fn(async () => ({ id: 'new' })) },
+      organizationMember: { findUnique: vi.fn(), create: vi.fn(async ({ data }: any) => data) },
+    };
+    const service = new OrganizationsService({ user: { findMany }, $transaction: (fn: any) => fn(tx) } as any, {} as any);
+    const person = { email: 'ana_p@example.com', role: 'MEMBER' as const };
+    await expect(service.addMemberByEmail('org', person)).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'new_account_details_required' },
+    });
+    const added = await service.addMemberByEmail('org', { ...person, fullName: 'Ana', password: 'Longphrase123' });
+    expect(added).toMatchObject({ userId: 'new', accountCreated: true });
+    expect(tx.organizationMember.findUnique).not.toHaveBeenCalled();
+  });
   it('shows who the members are only to members and sysadmins', async () => {
     const { service } = setup({ a: 'ADMIN' });
     const viewer = { id: 'outsider', email: 'x@example.com', fullName: 'X', isSysadmin: false, tokenVersion: 0 };
