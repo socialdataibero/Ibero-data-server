@@ -221,7 +221,7 @@ Rules:
 - Organizations cannot be edited after creation.
 - Adding a member who already belongs to the organization updates their role. The body is `{ userId, role }`.
 - Adding an unknown user returns `404 user_not_found`. Removing or demoting the last organization administrator returns `409 last_admin`.
-- Deleting an organization deletes its members, datasets, resources and analyses, and removes their files from storage.
+- Deleting an organization deletes its members, datasets, resources and analyses, and removes their files from storage. Its harmonizer surveys are kept without an organization, and only the sysadmin sees them.
 
 ## Datasets
 
@@ -567,7 +567,7 @@ Concepts:
 - **Mapping**: "column `edad1` of this edition is canonical `edad`".
 - **Dictionary** (called `codebook` in the API): what each column of a file means and what each of its codes means, for example an INEGI census descriptor. It belongs to a survey and can describe many editions.
 
-Every harmonizer endpoint needs a session. A user reads the surveys of the organizations they belong to and the surveys without organization; the sysadmin reads every survey. Reading another organization's survey, or anything under it, returns `404` as if it did not exist. Each survey belongs to an organization (`organizationId`), and only the sysadmin or an `ADMIN`/`EDITOR` of that organization can change the survey or anything under it (editions, uploads, mappings, variables, recoding, reviews, dictionaries); anyone else gets `403 survey_not_editable`. Surveys created before ownership existed have no organization, so only the sysadmin can change them. The one exception to the session is `GET /harmonizer/downloads/:token` (see [Direct downloads](#direct-downloads)).
+Every harmonizer endpoint needs a session. A user reads the surveys of the organizations they belong to; the sysadmin reads every survey. Reading another organization's survey, or anything under it, returns `404` as if it did not exist. Each survey belongs to an organization (`organizationId`), and only the sysadmin or an `ADMIN`/`EDITOR` of that organization can change the survey or anything under it (editions, uploads, mappings, variables, recoding, reviews, dictionaries); anyone else gets `403 survey_not_editable`. A survey has no organization when it was created before ownership existed or when its organization was deleted: only the sysadmin can read it or change it. The one exception to the session is `GET /harmonizer/downloads/:token` (see [Direct downloads](#direct-downloads)).
 
 | Method | Path | Description |
 | --- | --- | --- |
@@ -629,7 +629,7 @@ Every harmonizer endpoint needs a session. A user reads the surveys of the organ
 - `status` keeps the surveys in any of the mapping states it lists, separated by commas: `unmapped` (an edition has no mapped column), `partial` (no edition is unmapped, but one maps only some of its columns), `complete` (it has editions and each maps all its columns) or `empty` (no editions). A survey is in exactly one, the first that applies in that order, which is also the summary the web app shows on each survey.
 - `sort` is `name-asc` (default), `name-desc`, `recent` (the survey whose newest edition was uploaded last first; a survey without editions counts from its creation) or `editions-desc` (most editions first, then by name).
 - An unknown `status` value is ignored and an unknown `sort` is `name-asc`, as in the other lists. The values of one parameter combine with OR, different parameters with AND, and `total` counts what they keep.
-- `organizations` lists the owners of every survey the caller can read, whatever `q`, `organizationId` and `status` say, for the filter of the list: `{ id, name, surveys }` by name, plus `{ id: null, name: null, surveys }` last when some surveys have no organization.
+- `organizations` lists the owners of every survey the caller can read, whatever `q`, `organizationId` and `status` say, for the filter of the list: `{ id, name, surveys }` by name, plus `{ id: null, name: null, surveys }` last when some surveys have no organization (only the sysadmin gets it).
 
 ### Deleting an edition
 

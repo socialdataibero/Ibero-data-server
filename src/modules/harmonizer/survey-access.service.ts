@@ -8,11 +8,13 @@ export const SURVEY_EDITOR_ROLES: OrgRole[] = [OrgRole.ADMIN, OrgRole.EDITOR];
 
 /**
  * Who may change a harmonizer survey and everything under it (SDI-91): the sysadmin, or an ADMIN/EDITOR of the
- * organization that owns it. Surveys created before ownership existed have no organization, so only the sysadmin
- * edits them.
+ * organization that owns it.
  *
  * Reading (survey data, codebooks, mappings, harmonized views and downloads) is limited to the sysadmin and members of
- * the owning organization; surveys without organization stay readable by any signed-in user, as before ownership.
+ * the owning organization.
+ *
+ * A survey can have no organization: those created before ownership existed, and those whose organization was deleted.
+ * Only the sysadmin reads or edits them.
  */
 @Injectable()
 export class SurveyAccessService {
@@ -74,7 +76,7 @@ export class SurveyAccessService {
   /** Prisma filter for the surveys this user may read. */
   readableWhere(user: AuthenticatedUser): Prisma.HarmonizerSurveyWhereInput {
     if (user.isSysadmin) return {};
-    return { OR: [{ organizationId: null }, { organization: { members: { some: { userId: user.id } } } }] };
+    return { organization: { members: { some: { userId: user.id } } } };
   }
 
   async assertCanReadSurvey(user: AuthenticatedUser, surveyId: string): Promise<void> {

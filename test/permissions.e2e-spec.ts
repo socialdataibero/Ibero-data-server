@@ -389,6 +389,55 @@ describe('Permission matrix (e2e)', () => {
       }
     });
 
+    it('closes a survey without an organization to everyone but the sysadmin', async () => {
+      // As it was left when its organization was deleted. `editor` created it: that is not enough.
+      const surveyId = await world.createSurvey();
+      const editionId = await world.createEdition(surveyId);
+      await world.prisma.harmonizerSurvey.update({
+        where: { id: surveyId },
+        data: { organizationId: null },
+      });
+      const hidden: Expected = {
+        ...everyone(404),
+        anonymous: 401,
+        sysadmin: 200,
+      };
+      for (const path of [
+        `/harmonizer/surveys/${surveyId}`,
+        `/harmonizer/surveys/${surveyId}/variables`,
+        `/harmonizer/datasets/${editionId}/mapping`,
+        `/harmonizer/datasets/${editionId}/original.csv`,
+      ]) {
+        await expectStatuses(hidden, (actor) =>
+          world.request(actor, 'get', path),
+        );
+      }
+      for (const actor of [
+        'outsider',
+        'member',
+        'editor',
+        'admin',
+        'sysadmin',
+      ] as const) {
+        const { items, organizations } = await world.must(
+          world
+            .request(actor, 'get', '/harmonizer/surveys')
+            .query({ limit: 200, organizationId: 'none' }),
+        );
+        const listed = items.some(
+          (survey: { id: string }) => survey.id === surveyId,
+        );
+        const offered = organizations.some(
+          (option: { id: string | null }) => option.id === null,
+        );
+        expect({ listed, offered }, actor).toEqual(
+          actor === 'sysadmin'
+            ? { listed: true, offered: true }
+            : { listed: false, offered: false },
+        );
+      }
+    });
+
     it('creates and edits a survey, and uploads editions: editors', async () => {
       await expectStatuses(editors(201), (actor) =>
         world
@@ -442,9 +491,6 @@ describe('Permission matrix (e2e)', () => {
       ).toBe(403);
     });
 
-    it.todo(
-      'M1: closes surveys without an organization to everyone but the sysadmin',
-    );
     it.todo('M3: deletes a whole survey: admins');
     it.todo(
       'M4: checks the permission on the source survey when saving a view',

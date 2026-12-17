@@ -89,9 +89,9 @@ describe('SurveyAccessService: reading surveys', () => {
     expect(readService(1).service.readableWhere(user(true))).toEqual({});
   });
 
-  it('limits other users to their organizations and surveys without organization', () => {
+  it('limits other users to the surveys of their organizations, so one without organization is not theirs', () => {
     expect(readService(1).service.readableWhere(user())).toEqual({
-      OR: [{ organizationId: null }, { organization: { members: { some: { userId: 'user-1' } } } }],
+      organization: { members: { some: { userId: 'user-1' } } },
     });
   });
 
