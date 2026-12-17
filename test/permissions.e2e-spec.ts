@@ -580,17 +580,73 @@ describe('Permission matrix (e2e)', () => {
     it('saves a view of one organization in a dataset of another: an editor of both', async () => {
       const id = await world.createDataset('PRIVATE', world.orgB);
       const path = `${world.datasetPath(id, world.orgB)}/resources/from-harmonizer`;
-      const body = { surveyId: world.surveyId };
-      expect(
-        (await world.request('editorOfBoth', 'post', path).send(body)).status,
-      ).toBe(201);
-      expect(
-        (await world.request('editor', 'post', path).send(body)).status,
-      ).toBe(403);
+      const membership = {
+        userId: world.userIds.editorOfBoth,
+        organizationId: world.orgA,
+      };
+      const setRoleInA = (role: 'EDITOR' | 'MEMBER') =>
+        world.prisma.organizationMember.update({
+          where: { userId_organizationId: membership },
+          data: { role },
+        });
+      const expectResult = async (
+        actor: Actor,
+        status: number,
+        code?: string,
+      ) => {
+        // The whole survey and one of its editions follow the same rule.
+        for (const body of [
+          { surveyId: world.surveyId },
+          { editionId: world.editionId },
+        ]) {
+          const res = await world.request(actor, 'post', path).send(body);
+          expect([res.status, res.body.code], actor).toEqual([status, code]);
+        }
+      };
+
+      await expectResult('editorOfBoth', 201);
+      await expectResult('sysadmin', 201);
+      // Edits the survey but not the dataset.
+      await expectResult('editor', 403, 'insufficient_role');
+      // Edits the dataset but cannot see the survey.
+      await expectResult('adminOfB', 404, 'survey_not_found');
+      // Edits the dataset and only reads the survey.
+      await setRoleInA('MEMBER');
+      try {
+        await expectResult('editorOfBoth', 403, 'survey_view_role_required');
+      } finally {
+        await setRoleInA('EDITOR');
+      }
+      const saved = await world.must(
+        world.request(
+          'sysadmin',
+          'get',
+          `${world.datasetPath(id, world.orgB)}/resources`,
+        ),
+      );
+      expect(saved).toHaveLength(4);
     });
 
-    it.todo(
-      'M4: checks the permission on the source survey when saving a view',
-    );
+    it('offers as a destination only the datasets one can edit', async () => {
+      const inA = world.publicDataset.id;
+      const inB = await world.createDataset('PUBLIC', world.orgB);
+      for (const [actor, a, b] of [
+        ['outsider', false, false],
+        ['member', false, false],
+        ['editor', true, false],
+        ['admin', true, false],
+        ['adminOfB', false, true],
+        ['editorOfBoth', true, true],
+        ['sysadmin', true, true],
+      ] as const) {
+        const { items } = await world.must(
+          world
+            .request(actor, 'get', '/datasets')
+            .query({ editable: 'true', limit: 200 }),
+        );
+        const ids = items.map((dataset: { id: string }) => dataset.id);
+        expect([ids.includes(inA), ids.includes(inB)], actor).toEqual([a, b]);
+      }
+    });
   });
 });

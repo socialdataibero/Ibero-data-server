@@ -132,6 +132,30 @@ export class SurveyAccessService {
     await this.assertCanReadSurvey(user, dataset.surveyId);
   }
 
+  /**
+   * Saving a harmonized view in a dataset takes it out of the survey's organization, so reading it is not enough: it
+   * takes a role that edits the survey. The role on the dataset is checked by its own route.
+   */
+  async assertCanSaveSurveyView(user: AuthenticatedUser, surveyId: string): Promise<void> {
+    await this.assertCanReadSurvey(user, surveyId);
+    if (await this.hasSurveyRole(user, surveyId, SURVEY_EDITOR_ROLES)) return;
+    throw new ForbiddenException({
+      code: 'survey_view_role_required',
+      message: 'Saving a view of this survey requires the ADMIN or EDITOR role in its organization.',
+    });
+  }
+
+  async assertCanSaveDatasetView(user: AuthenticatedUser, datasetId: string): Promise<void> {
+    const dataset = await this.prisma.harmonizerDataset.findUnique({
+      where: { id: datasetId },
+      select: { surveyId: true },
+    });
+    if (!dataset) {
+      throw new NotFoundException({ code: 'harmonizer_dataset_not_found', message: 'Dataset not found.' });
+    }
+    await this.assertCanSaveSurveyView(user, dataset.surveyId);
+  }
+
   async assertCanReadCodebook(user: AuthenticatedUser, codebookId: string): Promise<void> {
     const codebook = await this.prisma.harmonizerCodebook.findUnique({
       where: { id: codebookId },

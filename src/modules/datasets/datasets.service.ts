@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { DatasetVisibility, Prisma } from '@prisma/client';
+import { DatasetVisibility, OrgRole, Prisma } from '@prisma/client';
 import type { AuthenticatedUser } from '../auth/jwt-payload.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { LocalStorageService } from '../storage/local-storage.service.js';
@@ -17,6 +17,8 @@ export interface ListDatasetsParams {
    * selected option becomes one more term that must match somewhere on the dataset).
    */
   terms?: string[];
+  /** Only datasets the viewer can edit: those of organizations where they are ADMIN or EDITOR. */
+  editable?: boolean;
   sort?: DatasetSort;
   limit?: number;
   offset?: number;
@@ -81,6 +83,12 @@ export class DatasetsService {
     ];
   }
 
+  private editableBy(viewer: AuthenticatedUser): Prisma.DatasetWhereInput[] {
+    if (viewer.isSysadmin) return [];
+    const role = { in: [OrgRole.ADMIN, OrgRole.EDITOR] };
+    return [{ organization: { members: { some: { userId: viewer.id, role } } } }];
+  }
+
   private buildWhere(
     organizationId: string | undefined,
     viewer: AuthenticatedUser,
@@ -90,7 +98,7 @@ export class DatasetsService {
     const terms = (params.terms ?? []).map((t) => t.trim()).filter(Boolean);
     const and: Prisma.DatasetWhereInput[] = [
       ...(organizationId ? [{ organizationId }] : []),
-      ...this.visibleTo(viewer),
+      ...(params.editable ? this.editableBy(viewer) : this.visibleTo(viewer)),
       ...(q ? [this.termWhere(q)] : []),
       ...terms.map((t) => this.termWhere(t)),
     ];

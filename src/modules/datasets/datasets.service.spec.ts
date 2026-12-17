@@ -145,6 +145,17 @@ describe('DatasetsService lists: who sees which datasets (SDI-87)', () => {
     expect(where().AND).toEqual(expect.arrayContaining([{ organizationId: 'org-b' }, visibleToUser]));
   });
 
+  it('lists only the datasets a regular user can edit when asked to, and every one to the sysadmin', async () => {
+    const user = listWhere();
+    await user.service.findAllGlobal({ id: 'u1', isSysadmin: false } as any, { editable: true });
+    expect(user.where()).toEqual({
+      AND: [{ organization: { members: { some: { userId: 'u1', role: { in: ['ADMIN', 'EDITOR'] } } } } }],
+    });
+    const sysadmin = listWhere();
+    await sysadmin.service.findAllGlobal({ id: 'admin', isSysadmin: true } as any, { editable: true });
+    expect(sysadmin.where()).toEqual({});
+  });
+
   it('the sysadmin sees every dataset', async () => {
     const { service, where } = listWhere();
     await service.findAllGlobal({ id: 'admin', isSysadmin: true } as any);

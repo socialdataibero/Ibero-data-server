@@ -64,6 +64,6 @@ import {
     HarmonizerDownloadsService,
     { provide: UPLOAD_STORAGE, useFactory: () => createUploadStorage() },
   ],
-  exports: [ExportsService],
+  exports: [ExportsService, SurveyAccessService],
 })
 export class HarmonizerModule {}

@@ -21,6 +21,7 @@ import { CurrentUser } from '../../shared/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/jwt-payload.interface.js';
 import { AnalysisService } from '../analysis/analysis.service.js';
 import { HandoffService } from '../handoff/handoff.service.js';
+import { SurveyAccessService } from '../harmonizer/survey-access.service.js';
 import { ResourcesService } from './resources.service.js';
 import { RunQueryDto } from './dto/run-query.dto.js';
 import { AttachHarmonizedDto } from './dto/attach-harmonized.dto.js';
@@ -35,6 +36,7 @@ export class ResourcesController {
     private readonly resourcesService: ResourcesService,
     private readonly analysisService: AnalysisService,
     private readonly handoffService: HandoffService,
+    private readonly surveyAccess: SurveyAccessService,
   ) {}
 
   @Get()
@@ -60,10 +62,19 @@ export class ResourcesController {
     return this.resourcesService.upload(datasetId, file);
   }
 
-  /** A harmonized view of the survey harmonizer, saved as a resource by the server. */
+  /**
+   * A harmonized view of the survey harmonizer, saved as a resource by the server. It takes a role that edits in both
+   * places: `OrgRoles` checks the dataset's organization, and `surveyAccess` the survey's.
+   */
   @Post('from-harmonizer')
   @OrgRoles(OrgRole.ADMIN, OrgRole.EDITOR)
-  attachHarmonized(@Param('datasetId') datasetId: string, @Body() dto: AttachHarmonizedDto) {
+  async attachHarmonized(
+    @Param('datasetId') datasetId: string,
+    @Body() dto: AttachHarmonizedDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    if (dto.editionId) await this.surveyAccess.assertCanSaveDatasetView(user, dto.editionId);
+    if (dto.surveyId) await this.surveyAccess.assertCanSaveSurveyView(user, dto.surveyId);
     return this.resourcesService.attachHarmonized(datasetId, dto);
   }
 

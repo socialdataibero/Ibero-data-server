@@ -22,6 +22,7 @@ export class DatasetsGlobalController {
     @Query('sort') sort?: DatasetSort,
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
+    @Query('editable') editable?: string,
   ) {
     return this.datasetsService.findAllGlobal(user, {
       q,
@@ -29,6 +30,7 @@ export class DatasetsGlobalController {
       sort,
       limit: limit !== undefined ? Number(limit) : undefined,
       offset: offset !== undefined ? Number(offset) : undefined,
+      editable: editable === 'true',
     });
   }
 }

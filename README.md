@@ -230,13 +230,15 @@ A dataset is a catalog entry inside an organization. Its data lives in resources
 
 | Method | Path | Required role | Description |
 | --- | --- | --- | --- |
-| `GET` | `/datasets` | any user | Search across all organizations. |
+| `GET` | `/datasets` | any user | Search across all organizations. With `editable=true`, only the datasets the user can edit. |
 | `GET` | `/organizations/:organizationId/datasets` | any user | Datasets of one organization. |
 | `GET` | `/organizations/:organizationId/datasets/:datasetId` | any user | One dataset with its resources and revision links. |
 | `POST` | `/organizations/:organizationId/datasets` | `ADMIN`, `EDITOR` | Create. |
 | `DELETE` | `/organizations/:organizationId/datasets/:datasetId` | `ADMIN` | Delete. |
 
 Lists support `q`, `term`, `limit`, `offset`, and `sort`: `recent` (last updated, default), `title-asc`, `title-desc`, `year-desc`, `year-asc`. Search looks at title, description, source organization, exact tags, exact year and organization name.
+
+`GET /datasets?editable=true` lists only the datasets of organizations where the user is `ADMIN` or `EDITOR` (every dataset, for the sysadmin). The web app uses it to choose where to save a harmonized view.
 
 Fields:
 
@@ -271,7 +273,7 @@ Rules:
 | --- | --- | --- | --- |
 | `GET` | `.../datasets/:datasetId/resources` | any user | List, newest first. |
 | `POST` | `.../datasets/:datasetId/resources` | `ADMIN`, `EDITOR` | Upload a file (multipart, field `file`). |
-| `POST` | `.../datasets/:datasetId/resources/from-harmonizer` | `ADMIN`, `EDITOR` | Save a harmonized view of the survey harmonizer as a resource. See [From the harmonizer](#from-the-harmonizer). |
+| `POST` | `.../datasets/:datasetId/resources/from-harmonizer` | `ADMIN`, `EDITOR`, also in the survey's organization | Save a harmonized view of the survey harmonizer as a resource. See [From the harmonizer](#from-the-harmonizer). |
 | `PATCH` | `.../resources/:resourceId` | `ADMIN`, `EDITOR` | Change its title: `{ title }`. |
 | `GET` | `.../resources/:resourceId/source-status` | any user | Whether the harmonizer changed after the resource was saved from it. See [Source metadata](#source-metadata). |
 | `POST` | `.../resources/:resourceId/query` | any role | Run a SQL query: `{ sql }`. |
@@ -299,7 +301,7 @@ Upload rules:
 - `title` is an optional name for the resource (at most 200 characters, trimmed; blank is the same as none), to tell apart resources of the same survey, which share their filename. It is stored apart from `filename`, which does not change. `title` is `null` when none was given and on uploaded files, until one is set with `PATCH .../resources/:resourceId`; the web app and the public recipe (`sourceResourceName`, `joinResourceNames`) then show the filename. Downloads and vistrace always use `filename`.
 - The schema is read and stored as in an upload. The response is the new resource.
 - The resource also keeps a copy of the source metadata in `sourceMetadata` (see [Source metadata](#source-metadata)).
-- Same roles as an upload: `ADMIN` or `EDITOR` of the dataset's organization. Any logged-in user can read every survey of the harmonizer, so no permission on the survey is needed.
+- It needs permission in both places, because it takes data out of the survey's organization: `ADMIN` or `EDITOR` of the dataset's organization, as in an upload (`403 insufficient_role`), and `ADMIN` or `EDITOR` of the organization that owns the survey. A survey the user cannot see returns `404 survey_not_found`, and one they can only read, `403 survey_view_role_required`. A survey without an organization can only be saved by the sysadmin, who passes both checks.
 
 ### Source metadata
 

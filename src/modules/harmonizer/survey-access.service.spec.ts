@@ -150,6 +150,43 @@ describe('SurveyAccessService: reading surveys', () => {
     expect(count.mock.calls[0][0].where).toEqual({ AND: [{ id: 'survey-1' }, service.readableWhere(user())] });
   });
 
+  it('saves a view elsewhere only for whoever edits the survey: 404 if they cannot see it, 403 if they only read it', async () => {
+    function saveService(readable: number, role: OrgRole | null) {
+      return new SurveyAccessService({
+        harmonizerSurvey: {
+          count: vi.fn(async () => readable),
+          findUnique: vi.fn(async () => ({ organizationId: ORG })),
+        },
+        harmonizerDataset: {
+          findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
+            where.id === 'missing' ? null : { surveyId: 'survey-1' },
+          ),
+        },
+        organizationMember: { findUnique: vi.fn(async () => (role ? { role } : null)) },
+      } as unknown as PrismaService);
+    }
+    const attempts = (service: SurveyAccessService, as = user()) => [
+      () => service.assertCanSaveSurveyView(as, 'survey-1'),
+      () => service.assertCanSaveDatasetView(as, 'dataset-1'),
+    ];
+    for (const attempt of attempts(saveService(0, null))) {
+      await expect(attempt()).rejects.toMatchObject({ status: 404, response: { code: 'survey_not_found' } });
+    }
+    for (const attempt of attempts(saveService(1, 'MEMBER'))) {
+      await expect(attempt()).rejects.toMatchObject({ status: 403, response: { code: 'survey_view_role_required' } });
+    }
+    for (const attempt of [
+      ...attempts(saveService(1, 'EDITOR')),
+      ...attempts(saveService(1, 'ADMIN')),
+      ...attempts(saveService(1, null), user(true)),
+    ]) {
+      await expect(attempt()).resolves.toBeUndefined();
+    }
+    await expect(saveService(1, 'ADMIN').assertCanSaveDatasetView(user(), 'missing')).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+
   it('lets a member read the survey of their organization', async () => {
     await expect(readService(1).service.assertCanReadSurvey(user(), 'survey-1')).resolves.toBeUndefined();
   });
