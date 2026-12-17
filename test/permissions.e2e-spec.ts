@@ -1,0 +1,456 @@
+/**
+ * The permission matrix, checked against the real API: each test is one action and lists the
+ * status every kind of user gets. "Público" in the matrix is three actors here: a visitor with no
+ * session, a user with no organization and the admin of another one, so every row also proves
+ * that a role is worth nothing outside its organization.
+ *
+ * Rules of the matrix that are not implemented yet are `it.todo` with the module that brings them
+ * (`planes-pendientes/permisos.md`).
+ *
+ * Needs the database and Redis of `npm run start:dev`. It creates its own data and deletes it.
+ */
+import type request from 'supertest';
+import { PermissionsWorld, type Actor } from './permissions.testing.js';
+
+type MatrixActor = Exclude<Actor, 'adminOfB' | 'editorOfBoth'>;
+/** Expected status per actor. `adminOfB` has to get the same as `outsider`. */
+type Expected = Record<MatrixActor, number>;
+
+// From no access to full access: whoever is refused tries before anyone changes the data.
+const ORDER: Actor[] = [
+  'anonymous',
+  'outsider',
+  'adminOfB',
+  'member',
+  'editor',
+  'admin',
+  'sysadmin',
+];
+
+describe('Permission matrix (e2e)', () => {
+  let world: PermissionsWorld;
+
+  beforeAll(async () => {
+    world = await PermissionsWorld.create();
+  }, 60_000);
+
+  afterAll(async () => {
+    await world?.destroy();
+  }, 60_000);
+
+  /** Makes the same request as every actor and compares all the statuses at once. */
+  async function expectStatuses(
+    expected: Expected,
+    send: (actor: Actor) => request.Test | Promise<request.Response>,
+  ): Promise<void> {
+    const actual: Partial<Record<Actor, number>> = {};
+    for (const actor of ORDER) actual[actor] = (await send(actor)).status;
+    expect(actual).toEqual({ ...expected, adminOfB: expected.outsider });
+  }
+
+  const everyone = (status: number): Expected => ({
+    anonymous: status,
+    outsider: status,
+    member: status,
+    editor: status,
+    admin: status,
+    sysadmin: status,
+  });
+  /** Allowed from `member` up. */
+  const members = (ok: number, outsider = 403): Expected => ({
+    ...everyone(ok),
+    anonymous: 401,
+    outsider,
+  });
+  /** Allowed from `editor` up. */
+  const editors = (ok: number, outsider = 403): Expected => ({
+    ...members(ok, outsider),
+    member: 403,
+  });
+  /** Allowed from `admin` up. */
+  const admins = (ok: number, outsider = 403): Expected => ({
+    ...editors(ok, outsider),
+    editor: 403,
+  });
+  const onlySysadmin = (ok: number): Expected => ({
+    ...admins(ok),
+    admin: 403,
+  });
+
+  describe('People and organizations', () => {
+    it('creates an organization: only the sysadmin', async () => {
+      await expectStatuses(onlySysadmin(201), (actor) => {
+        const slug = world.unique('org');
+        return world
+          .request(actor, 'post', '/organizations')
+          .send({ name: slug, slug });
+      });
+    });
+
+    it('adds members and changes their role: admin and sysadmin', async () => {
+      await expectStatuses(admins(201), (actor) =>
+        world
+          .request(actor, 'post', `/organizations/${world.orgA}/members`)
+          .send({ userId: world.userIds.editorOfBoth, role: 'EDITOR' }),
+      );
+    });
+
+    it('removes a member: admin and sysadmin', async () => {
+      const userId = world.userIds.outsider;
+      await expectStatuses(admins(200), async (actor) => {
+        const membership = { userId, organizationId: world.orgA };
+        // `outsider` is a member only while others try to remove it, never when it is its turn.
+        if (actor !== 'outsider') {
+          await world.prisma.organizationMember.upsert({
+            where: { userId_organizationId: membership },
+            create: { ...membership, role: 'MEMBER' },
+            update: {},
+          });
+        }
+        const res = await world.request(
+          actor,
+          'delete',
+          `/organizations/${world.orgA}/members/${userId}`,
+        );
+        await world.prisma.organizationMember.deleteMany({ where: membership });
+        return res;
+      });
+    });
+
+    it('never leaves an organization without an admin', async () => {
+      const members = `/organizations/${world.orgA}/members`;
+      const userId = world.userIds.admin;
+      const demoted = await world
+        .request('admin', 'post', members)
+        .send({ userId, role: 'EDITOR' });
+      const removed = await world.request(
+        'sysadmin',
+        'delete',
+        `${members}/${userId}`,
+      );
+      for (const res of [demoted, removed]) {
+        expect(res.status).toBe(409);
+        expect(res.body.code).toBe('last_admin');
+      }
+    });
+
+    it.todo('M2: deletes an organization: only the sysadmin');
+    it.todo(
+      'M5: hides who the members are from anyone outside the organization',
+    );
+    it.todo('M6: lets an admin register people in their organization');
+    it.todo('M8: asks for the first admin when creating an organization');
+  });
+
+  describe('Datasets and analyses', () => {
+    it('views and downloads a public analysis: anyone', async () => {
+      const catalog = `/public/catalog/${world.publicDataset.publicAnalysis.slug}`;
+      for (const path of [
+        catalog,
+        `${catalog}/preview`,
+        `${catalog}/download`,
+      ]) {
+        await expectStatuses(everyone(200), (actor) =>
+          world.request(actor, 'get', path),
+        );
+      }
+    });
+
+    it('opens a public analysis in vistrace: anyone', async () => {
+      const path = `/public/catalog/${world.publicDataset.publicAnalysis.slug}/vistrace-handoff`;
+      await expectStatuses(everyone(200), (actor) =>
+        world.request(actor, 'get', path),
+      );
+    });
+
+    it('keeps an analysis out of the catalog unless it and its dataset are public', async () => {
+      for (const { slug } of [
+        world.publicDataset.privateAnalysis,
+        world.privateDataset.publicAnalysis,
+      ]) {
+        await expectStatuses(everyone(404), (actor) =>
+          world.request(actor, 'get', `/public/catalog/${slug}`),
+        );
+      }
+    });
+
+    it('views a private dataset and its analyses: members', async () => {
+      const dataset = world.datasetPath(world.privateDataset.id);
+      const analysis = `${dataset}/analyses/${world.privateDataset.privateAnalysis.id}`;
+      for (const path of [
+        dataset,
+        `${dataset}/resources`,
+        `${dataset}/analyses`,
+        analysis,
+        `${analysis}/data`,
+      ]) {
+        await expectStatuses(members(200, 404), (actor) =>
+          world.request(actor, 'get', path),
+        );
+      }
+    });
+
+    it('lists private datasets only to members', async () => {
+      const { id } = world.privateDataset;
+      for (const path of [
+        '/datasets',
+        `/organizations/${world.orgA}/datasets`,
+      ]) {
+        for (const actor of [
+          'outsider',
+          'adminOfB',
+          'member',
+          'editor',
+          'admin',
+          'sysadmin',
+        ] as const) {
+          const res = await world
+            .request(actor, 'get', path)
+            .query({ limit: 200 });
+          const listed = res.body.items.some(
+            (dataset: { id: string }) => dataset.id === id,
+          );
+          expect(listed, `${actor} in ${path}`).toBe(
+            actor !== 'outsider' && actor !== 'adminOfB',
+          );
+        }
+      }
+    });
+
+    it('hides the private analyses of a public dataset from anyone outside the organization', async () => {
+      const analyses = `${world.datasetPath(world.publicDataset.id)}/analyses`;
+      const { id } = world.publicDataset.privateAnalysis;
+      await expectStatuses(members(200, 404), (actor) =>
+        world.request(actor, 'get', `${analyses}/${id}`),
+      );
+      const listed = await world.request('outsider', 'get', analyses);
+      expect(
+        listed.body.map((analysis: { id: string }) => analysis.id),
+      ).toEqual([world.publicDataset.publicAnalysis.id]);
+    });
+
+    it('downloads private files and results: members', async () => {
+      const dataset = world.datasetPath(world.privateDataset.id);
+      for (const path of [
+        `${dataset}/resources/${world.privateDataset.resourceId}/download`,
+        `${dataset}/analyses/${world.privateDataset.privateAnalysis.id}/download`,
+      ]) {
+        await expectStatuses(members(200), (actor) =>
+          world.request(actor, 'get', path),
+        );
+      }
+    });
+
+    it('queries private data with SQL: members', async () => {
+      const path = `${world.datasetPath(world.privateDataset.id)}/resources/${world.privateDataset.resourceId}/query`;
+      await expectStatuses(members(201), (actor) =>
+        world
+          .request(actor, 'post', path)
+          .send({ sql: 'SELECT * FROM data LIMIT 1' }),
+      );
+    });
+
+    it('opens private data in vistrace: members, and only editors may save back', async () => {
+      const dataset = world.datasetPath(world.privateDataset.id);
+      const path = `${dataset}/resources/${world.privateDataset.resourceId}/vistrace-handoff`;
+      const urls: Partial<Record<Actor, string>> = {};
+      await expectStatuses(members(200), async (actor) => {
+        const res = await world.request(actor, 'get', path);
+        urls[actor] = res.body.url;
+        return res;
+      });
+      for (const actor of ['member', 'editor', 'admin', 'sysadmin'] as const) {
+        const token = new URL(urls[actor]!).searchParams.get('handoff');
+        const { result } = await world.must(
+          world
+            .request(
+              'anonymous',
+              'post',
+              '/api/3/action/duckdb_consume_handoff',
+            )
+            .send({ token }),
+        );
+        const maySave = actor !== 'member';
+        expect(result.ibero_context.canPublish, actor).toBe(maySave);
+        expect(Boolean(result.ibero_context.publishToken), actor).toBe(maySave);
+      }
+    });
+
+    it('previews an analysis by steps: members', async () => {
+      const { resourceId } = world.privateDataset;
+      await expectStatuses(members(201), (actor) =>
+        world
+          .request(
+            actor,
+            'post',
+            `${world.datasetPath(world.privateDataset.id)}/analyses/preview`,
+          )
+          .send({ resourceId, steps: [{ op: 'limit', params: { n: 1 } }] }),
+      );
+    });
+
+    it('creates, edits and publishes a dataset: editors', async () => {
+      await expectStatuses(editors(201), (actor) => {
+        const slug = world.unique('dataset');
+        return world
+          .request(actor, 'post', `/organizations/${world.orgA}/datasets`)
+          .send({ title: slug, slug, visibility: 'PUBLIC' });
+      });
+      const id = await world.createDataset('PRIVATE');
+      await expectStatuses(editors(200), (actor) =>
+        world
+          .request(actor, 'patch', world.datasetPath(id))
+          .send({ visibility: 'PUBLIC' }),
+      );
+      await expectStatuses(editors(201), (actor) =>
+        world.uploadResource(actor, id),
+      );
+    });
+
+    it('creates, edits and publishes an analysis: editors', async () => {
+      const { id, resourceId } = world.privateDataset;
+      const analyses = `${world.datasetPath(id)}/analyses`;
+      await expectStatuses(editors(201), (actor) =>
+        world
+          .request(actor, 'post', analyses)
+          .send(world.analysisBody(resourceId, 'PUBLIC')),
+      );
+      const analysis = await world.createAnalysis(id, resourceId, 'PRIVATE');
+      await expectStatuses(editors(200), (actor) =>
+        world
+          .request(actor, 'patch', `${analyses}/${analysis.id}`)
+          .send(world.analysisBody(resourceId, 'PUBLIC')),
+      );
+    });
+
+    it('deletes a dataset: admins', async () => {
+      await expectStatuses(admins(204), async (actor) =>
+        world.request(
+          actor,
+          'delete',
+          world.datasetPath(await world.createDataset('PRIVATE')),
+        ),
+      );
+    });
+
+    it('deletes an analysis: admins', async () => {
+      const { id, resourceId } = world.privateDataset;
+      await expectStatuses(admins(204), async (actor) => {
+        const analysis = await world.createAnalysis(id, resourceId, 'PRIVATE');
+        return world.request(
+          actor,
+          'delete',
+          `${world.datasetPath(id)}/analyses/${analysis.id}`,
+        );
+      });
+    });
+
+    it.todo('M10: views and downloads a public dataset without a session');
+  });
+
+  describe('Survey harmonizer', () => {
+    it('views and downloads a survey: members', async () => {
+      const survey = `/harmonizer/surveys/${world.surveyId}`;
+      const edition = `/harmonizer/datasets/${world.editionId}`;
+      for (const path of [
+        survey,
+        `${survey}/variables`,
+        `${survey}/codebooks`,
+        `${survey}/harmonized`,
+        `${survey}/harmonized.csv`,
+        `${edition}/mapping`,
+        `${edition}/harmonized`,
+        `${edition}/original.csv`,
+      ]) {
+        await expectStatuses(members(200, 404), (actor) =>
+          world.request(actor, 'get', path),
+        );
+      }
+    });
+
+    it('lists a survey only to members', async () => {
+      for (const actor of [
+        'outsider',
+        'adminOfB',
+        'member',
+        'editor',
+        'admin',
+        'sysadmin',
+      ] as const) {
+        const res = await world
+          .request(actor, 'get', '/harmonizer/surveys')
+          .query({ limit: 200 });
+        const listed = res.body.items.some(
+          (survey: { id: string }) => survey.id === world.surveyId,
+        );
+        expect(listed, actor).toBe(
+          actor !== 'outsider' && actor !== 'adminOfB',
+        );
+      }
+    });
+
+    it('creates and edits a survey, and uploads editions: editors', async () => {
+      await expectStatuses(editors(201), (actor) =>
+        world
+          .request(actor, 'post', '/harmonizer/surveys')
+          .send({ name: world.unique('survey'), organizationId: world.orgA }),
+      );
+      await expectStatuses(editors(200), (actor) =>
+        world
+          .request(actor, 'patch', `/harmonizer/surveys/${world.surveyId}`)
+          .send({ description: 'e2e' }),
+      );
+      const surveyId = await world.createSurvey();
+      await expectStatuses(editors(201), (actor) =>
+        world.uploadEdition(actor, surveyId),
+      );
+    });
+
+    it('deletes an edition: editors', async () => {
+      const surveyId = await world.createSurvey();
+      await expectStatuses(editors(204), async (actor) =>
+        world.request(
+          actor,
+          'delete',
+          `/harmonizer/datasets/${await world.createEdition(surveyId)}`,
+        ),
+      );
+    });
+
+    it('saves a harmonized view in a dataset: editors', async () => {
+      const id = await world.createDataset('PRIVATE');
+      await expectStatuses(editors(201), (actor) =>
+        world
+          .request(
+            actor,
+            'post',
+            `${world.datasetPath(id)}/resources/from-harmonizer`,
+          )
+          .send({ surveyId: world.surveyId }),
+      );
+    });
+
+    it('saves a view of one organization in a dataset of another: an editor of both', async () => {
+      const id = await world.createDataset('PRIVATE', world.orgB);
+      const path = `${world.datasetPath(id, world.orgB)}/resources/from-harmonizer`;
+      const body = { surveyId: world.surveyId };
+      expect(
+        (await world.request('editorOfBoth', 'post', path).send(body)).status,
+      ).toBe(201);
+      expect(
+        (await world.request('editor', 'post', path).send(body)).status,
+      ).toBe(403);
+    });
+
+    it.todo(
+      'M1: closes surveys without an organization to everyone but the sysadmin',
+    );
+    it.todo('M3: deletes a whole survey: admins');
+    it.todo(
+      'M4: checks the permission on the source survey when saving a view',
+    );
+    it.todo(
+      'M14: assigns an organization to a survey without one: only the sysadmin',
+    );
+  });
+});
