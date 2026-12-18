@@ -12,6 +12,7 @@ import {
   parseSourceMetadata,
   type SourceMetadata,
 } from '../harmonizer/source-metadata.js';
+import { storedFile, type StoredFile } from '../file-downloads/stored-file.js';
 
 const PARQUET_MAGIC = Buffer.from('PAR1', 'ascii');
 
@@ -217,6 +218,15 @@ export class ResourcesService {
       },
     });
     return toResourceResponse(resource);
+  }
+
+  /** The stored file of a resource, checked to be there, to download it. */
+  async storedFile(datasetId: string, resourceId: string): Promise<StoredFile> {
+    const resource = await this.findOne(datasetId, resourceId);
+    return storedFile(this.storage.resolvePath(resource.storageKey), resource.filename, {
+      code: 'resource_file_missing',
+      message: "This resource's file is no longer in storage (was it deleted manually?).",
+    });
   }
 
   async resolveFilePath(datasetId: string, resourceId: string): Promise<string> {

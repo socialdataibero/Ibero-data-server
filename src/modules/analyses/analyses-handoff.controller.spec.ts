@@ -13,7 +13,7 @@ it('carries the opened analysis edit version and result node through the canvas 
   const resources = { handoffContext: vi.fn(async () => ({
     organizationId: 'o1', datasetId: 'd1', canPublish: true,
   })) };
-  const controller = new AnalysesController({} as any, analyses as any, resources as any, handoff);
+  const controller = new AnalysesController({} as any, analyses as any, resources as any, handoff, {} as any);
   const { url } = await controller.vistraceHandoff('o1', 'd1', 'an-1', {
     id: 'u1', email: 'user@example.test', fullName: 'User', tokenVersion: 0, isSysadmin: false, mustChangePassword: false,
   });

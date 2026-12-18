@@ -12,6 +12,7 @@ import type { ColumnInfo, ParquetColumnType } from '../analysis/analysis.service
 import type { PreviewAnalysisDto } from './dto/preview-analysis.dto.js';
 import type { CreateAnalysisDto } from './dto/create-analysis.dto.js';
 import type { SaveVistraceAnalysisDto } from './dto/save-vistrace-analysis.dto.js';
+import { storedFile, type StoredFile } from '../file-downloads/stored-file.js';
 
 export interface VistraceRecipe {
   version: number;
@@ -502,6 +503,21 @@ export class AnalysesService {
       throw new NotFoundException({ code: 'analysis_not_found', message: 'Analysis not found.' });
     }
     return analysis;
+  }
+
+  /** The stored result of a finished analysis, checked to be there, to download it. */
+  async resultFile(datasetId: string, analysisId: string): Promise<StoredFile> {
+    const analysis = await this.findOne(datasetId, analysisId);
+    if (analysis.status !== 'DONE' || !analysis.resultStorageKey) {
+      throw new BadRequestException({
+        code: 'analysis_result_not_ready',
+        message: 'This analysis does not have a result ready yet.',
+      });
+    }
+    return storedFile(this.storage.resolvePath(analysis.resultStorageKey), `${analysis.title}.parquet`, {
+      code: 'analysis_result_missing',
+      message: "This analysis' result is no longer in storage.",
+    });
   }
 
   /**

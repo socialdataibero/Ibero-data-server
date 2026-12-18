@@ -1,8 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { stat } from 'node:fs/promises';
 import { DatasetVisibility, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { LocalStorageService } from '../storage/local-storage.service.js';
+import { storedFile, type StoredFile } from '../file-downloads/stored-file.js';
 
 const DEFAULT_LIMIT = 24;
 const MAX_LIMIT = 100;
@@ -232,10 +232,7 @@ export class PublicDatasetsService {
   }
 
   /** Path and name of one file of a public dataset, checked to be in storage before streaming it. */
-  async resourceFile(
-    slug: string,
-    resourceId: string,
-  ): Promise<{ path: string; filename: string; size: number }> {
+  async resourceFile(slug: string, resourceId: string): Promise<StoredFile> {
     const dataset = await this.prisma.dataset.findFirst({
       where: { slug, visibility: PUBLIC },
       select: { id: true },
@@ -251,16 +248,13 @@ export class PublicDatasetsService {
         message: 'Resource not found in this dataset.',
       });
     }
-    const path = this.storage.resolvePath(resource.storageKey);
-    const size = await stat(path).then(
-      (file) => file.size,
-      () => {
-        throw new NotFoundException({
-          code: 'resource_file_missing',
-          message: "This resource's file is no longer in storage.",
-        });
+    return storedFile(
+      this.storage.resolvePath(resource.storageKey),
+      resource.filename,
+      {
+        code: 'resource_file_missing',
+        message: "This resource's file is no longer in storage.",
       },
     );
-    return { path, filename: resource.filename, size };
   }
 }

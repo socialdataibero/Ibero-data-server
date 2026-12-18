@@ -22,6 +22,7 @@ import type { AuthenticatedUser } from '../auth/jwt-payload.interface.js';
 import { AnalysisService } from '../analysis/analysis.service.js';
 import { HandoffService } from '../handoff/handoff.service.js';
 import { SurveyAccessService } from '../harmonizer/survey-access.service.js';
+import { FileDownloadsService } from '../file-downloads/file-downloads.service.js';
 import { ResourcesService } from './resources.service.js';
 import { RunQueryDto } from './dto/run-query.dto.js';
 import { AttachHarmonizedDto } from './dto/attach-harmonized.dto.js';
@@ -37,6 +38,7 @@ export class ResourcesController {
     private readonly analysisService: AnalysisService,
     private readonly handoffService: HandoffService,
     private readonly surveyAccess: SurveyAccessService,
+    private readonly downloads: FileDownloadsService,
   ) {}
 
   @Get()
@@ -92,6 +94,16 @@ export class ResourcesController {
   @Get(':resourceId/source-status')
   sourceStatus(@Param('datasetId') datasetId: string, @Param('resourceId') resourceId: string) {
     return this.resourcesService.sourceStatus(datasetId, resourceId);
+  }
+
+  /** A link to download the file without the session (see FileDownloadsService). */
+  @Post(':resourceId/download')
+  @OrgRoles(OrgRole.ADMIN, OrgRole.EDITOR, OrgRole.MEMBER)
+  async prepareDownload(
+    @Param('datasetId') datasetId: string,
+    @Param('resourceId') resourceId: string,
+  ) {
+    return this.downloads.register(await this.resourcesService.storedFile(datasetId, resourceId));
   }
 
   @Post(':resourceId/query')

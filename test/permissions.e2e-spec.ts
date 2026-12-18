@@ -662,6 +662,15 @@ describe('Permission matrix (e2e)', () => {
         ['get', `/organizations/${world.orgA}/datasets`],
         ['get', '/harmonizer/surveys'],
         ['patch', '/users/me'],
+        // Downloads have their own guard (they also take vistrace's tokens): it asks the same.
+        [
+          'get',
+          `${world.datasetPath(world.privateDataset.id)}/resources/${world.privateDataset.resourceId}/download`,
+        ],
+        [
+          'post',
+          `${world.datasetPath(world.privateDataset.id)}/resources/${world.privateDataset.resourceId}/download`,
+        ],
       ] as const) {
         const res = await world
           .requestWithToken(token, method, path)
@@ -844,6 +853,42 @@ describe('Permission matrix (e2e)', () => {
         await expectStatuses(members(200), (actor) =>
           world.request(actor, 'get', path),
         );
+      }
+    });
+
+    it('gives members a link to download private files and results, valid once and without a session', async () => {
+      const dataset = world.datasetPath(world.privateDataset.id);
+      for (const path of [
+        `${dataset}/resources/${world.privateDataset.resourceId}/download`,
+        `${dataset}/analyses/${world.privateDataset.privateAnalysis.id}/download`,
+      ]) {
+        const links: Partial<Record<Actor, string>> = {};
+        await expectStatuses(members(201), async (actor) => {
+          const res = await world.request(actor, 'post', path);
+          if (res.status === 201) links[actor] = res.body.url;
+          return res;
+        });
+        const url = links.member!;
+        expect(url).toMatch(/^\/downloads\/[\w-]{43}$/);
+        const file = await world
+          .request('anonymous', 'get', url)
+          .buffer(true)
+          .parse((res, done) => {
+            const chunks: Buffer[] = [];
+            res.on('data', (chunk: Buffer) => chunks.push(chunk));
+            res.on('end', () => done(null, Buffer.concat(chunks)));
+          });
+        expect(file.status).toBe(200);
+        expect((file.body as Buffer).subarray(0, 4).toString()).toBe('PAR1');
+        expect(file.headers['content-length']).toBe(
+          String((file.body as Buffer).length),
+        );
+        expect(file.headers['cache-control']).toBe('no-store');
+        const again = await world.request('anonymous', 'get', url);
+        expect([again.status, again.body.code]).toEqual([
+          404,
+          'download_not_found',
+        ]);
       }
     });
 

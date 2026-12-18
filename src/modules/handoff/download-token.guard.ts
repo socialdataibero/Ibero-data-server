@@ -1,4 +1,10 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { AuthService } from '../auth/auth.service.js';
 import type { JwtPayload } from '../auth/jwt-payload.interface.js';
@@ -39,6 +45,13 @@ export class DownloadTokenGuard implements CanActivate {
       throw new UnauthorizedException({
         code: 'download_token_invalid',
         message: 'Invalid or expired download token.',
+      });
+    }
+    // As JwtAuthGuard: a temporary password opens nothing until the person chooses their own (M17).
+    if (user.mustChangePassword) {
+      throw new ForbiddenException({
+        code: 'password_change_required',
+        message: 'You logged in with a temporary password: choose your own before doing anything else.',
       });
     }
     request.user = user;

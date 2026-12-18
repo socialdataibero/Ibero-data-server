@@ -1,13 +1,6 @@
-import {
-  Controller,
-  Get,
-  Param,
-  Query,
-  Res,
-  StreamableFile,
-} from '@nestjs/common';
+import { Controller, Get, Param, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
-import { createReadStream } from 'node:fs';
+import { sendStoredFile } from '../file-downloads/stored-file.js';
 import { PublicDatasetsService } from './public-datasets.service.js';
 
 /** Public datasets, with no session: search, see and download their files. */
@@ -37,20 +30,16 @@ export class PublicDatasetsController {
     return this.publicDatasets.getBySlug(slug);
   }
 
+  /** With its size and the name encoded as RFC 6266 asks (accents, quotes). */
   @Get(':slug/resources/:resourceId/download')
   async download(
     @Param('slug') slug: string,
     @Param('resourceId') resourceId: string,
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<StreamableFile> {
-    const { path, filename, size } = await this.publicDatasets.resourceFile(
-      slug,
-      resourceId,
+    @Res() res: Response,
+  ): Promise<void> {
+    sendStoredFile(
+      res,
+      await this.publicDatasets.resourceFile(slug, resourceId),
     );
-    // `attachment` encodes the name (accents, quotes) as RFC 6266 asks.
-    res.attachment(filename);
-    res.type('application/octet-stream');
-    // The length lets the browser show how much is left.
-    return new StreamableFile(createReadStream(path), { length: size });
   }
 }

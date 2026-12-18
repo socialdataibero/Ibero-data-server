@@ -11,6 +11,7 @@ import type { AuthenticatedUser } from '../auth/jwt-payload.interface.js';
 import { OP_CATALOG, stepsToInternal, toVistraceRecipe } from '../analysis/recipe.js';
 import { ResourcesService } from '../datasets/resources.service.js';
 import { HandoffService } from '../handoff/handoff.service.js';
+import { FileDownloadsService } from '../file-downloads/file-downloads.service.js';
 import { AnalysesService, type VistraceRecipe } from './analyses.service.js';
 import { PreviewAnalysisDto } from './dto/preview-analysis.dto.js';
 import { CreateAnalysisDto } from './dto/create-analysis.dto.js';
@@ -23,6 +24,7 @@ export class AnalysesController {
     private readonly analysesService: AnalysesService,
     private readonly resourcesService: ResourcesService,
     private readonly handoffService: HandoffService,
+    private readonly downloads: FileDownloadsService,
   ) {}
 
   @Get('operations')
@@ -91,6 +93,13 @@ export class AnalysesController {
   @OrgRoles(OrgRole.ADMIN)
   remove(@Param('datasetId') datasetId: string, @Param('analysisId') analysisId: string) {
     return this.analysesService.remove(datasetId, analysisId);
+  }
+
+  /** A link to download the result without the session (see FileDownloadsService). */
+  @Post(':analysisId/download')
+  @OrgRoles(OrgRole.ADMIN, OrgRole.EDITOR, OrgRole.MEMBER)
+  async prepareDownload(@Param('datasetId') datasetId: string, @Param('analysisId') analysisId: string) {
+    return this.downloads.register(await this.analysesService.resultFile(datasetId, analysisId));
   }
 
   @Get(':analysisId/vistrace-handoff')

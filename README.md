@@ -30,6 +30,7 @@ This document describes what the code does today. Business rules are listed per 
 - [Public catalog](#public-catalog)
 - [vistrace handoff](#vistrace-handoff)
 - [Survey harmonizer](#survey-harmonizer)
+- [Downloads of stored files](#downloads-of-stored-files)
 - [File storage](#file-storage)
 - [Open questions](#open-questions)
 
@@ -193,7 +194,7 @@ Rules:
 - New users are never sysadmins. The only sysadmin path is the seed.
 - The session token is a JWT valid for 7 days. Send it as `Authorization: Bearer <token>`.
 - Login takes the email in any case. It returns `401 invalid_credentials` when the email does not exist, the user is inactive or the password is wrong, without saying which.
-- **Temporary passwords.** An account gets one when someone else writes its password: created by the sysadmin (`/auth/register`, or as the first admin of an organization), added by email by an organization's `ADMIN`, or reset by the sysadmin. Until the person chooses their own, `GET /users/me` says `mustChangePassword: true` and every other route with a session answers `403 password_change_required`, except `PATCH /users/me/password`. Accounts that chose their own password are not affected.
+- **Temporary passwords.** An account gets one when someone else writes its password: created by the sysadmin (`/auth/register`, or as the first admin of an organization), added by email by an organization's `ADMIN`, or reset by the sysadmin. Until the person chooses their own, `GET /users/me` says `mustChangePassword: true` and every other route with a session answers `403 password_change_required`, except `PATCH /users/me/password`. The downloads that also take a vistrace token (`GET .../download` of a resource or an analysis) refuse that session the same way. Accounts that chose their own password are not affected.
 - **Changing your password.** `newPassword` follows the rules of `/auth/register` (10+ characters with a letter and a digit) and must differ from the current one (`400 same_password`). A wrong `currentPassword` returns `400 wrong_current_password`. It signs out every other session, lifts `mustChangePassword`, and returns a token for this one. Attempts are limited like logging in.
 - A user with `isActive = false` cannot log in and existing tokens stop working.
 - **Accounts (sysadmin).** `GET /users` returns `{ total, items }`, by name; each item has `id`, `email`, `fullName`, `isSysadmin`, `isActive`, `createdAt` and `memberships` (`role` and `organization: { id, name }`). The answers of these routes never include the password or its hash. Anyone else gets `403 sysadmin_required`; an unknown account, `404 user_not_found`.
@@ -299,7 +300,8 @@ Rules:
 | `PATCH` | `.../resources/:resourceId` | `ADMIN`, `EDITOR` | Change its title: `{ title }`. |
 | `GET` | `.../resources/:resourceId/source-status` | any user | Whether the harmonizer changed after the resource was saved from it. See [Source metadata](#source-metadata). |
 | `POST` | `.../resources/:resourceId/query` | any role | Run a SQL query: `{ sql }`. |
-| `GET` | `.../resources/:resourceId/download` | any role, download token | Download the file. |
+| `POST` | `.../resources/:resourceId/download` | any role | A link to download the file without the session. See [Downloads of stored files](#downloads-of-stored-files). |
+| `GET` | `.../resources/:resourceId/download` | any role, download token | Download the file, with the session or a vistrace download token in `Authorization` (scripts, vistrace). |
 | `GET` | `.../resources/:resourceId/vistrace-handoff` | any role | Get a vistrace link. See [handoff](#vistrace-handoff). |
 
 `...` stands for `/organizations/:organizationId/datasets/:datasetId`.
@@ -416,7 +418,8 @@ An analysis is a saved transformation of a resource. Its result is stored as a P
 | `POST` | `.../analyses` | `ADMIN`, `EDITOR` | Create and run. |
 | `PATCH` | `.../analyses/:analysisId` | `ADMIN`, `EDITOR` | Replace and rerun. |
 | `DELETE` | `.../analyses/:analysisId` | `ADMIN` | Delete it and its result file. |
-| `GET` | `.../analyses/:analysisId/download` | any role, download token | Download the result. |
+| `POST` | `.../analyses/:analysisId/download` | any role | A link to download the result without the session. See [Downloads of stored files](#downloads-of-stored-files). |
+| `GET` | `.../analyses/:analysisId/download` | any role, download token | Download the result, with the session or a vistrace download token in `Authorization`. |
 | `GET` | `.../analyses/:analysisId/vistrace-handoff` | any role | Get a vistrace link. |
 | `POST` | `.../analyses/vistrace` | `ADMIN`, `EDITOR`, publish token | Save an analysis built in vistrace. |
 | `PUT` | `.../analyses/vistrace/:analysisId` | `ADMIN`, `EDITOR`, publish token | Update an analysis built in vistrace. |
@@ -456,7 +459,7 @@ Rules:
 - Missing params return a specific `400` code per step, for example `filter_column_required` or `limit_rows_invalid`.
 - Preview returns 100 rows by default (`sampleRows`, 1–500). A `limit` step smaller than that is respected.
 - **Status.** A saved analysis goes `RUNNING` → `DONE`, or `FAILED` with `errorMessage` set. The request waits for the run to finish. `PENDING` exists in the schema but is not used.
-- `data` and `download` return `400 analysis_result_not_ready` unless the status is `DONE`.
+- `data` and both `download` routes return `400 analysis_result_not_ready` unless the status is `DONE`, and the downloads `404 analysis_result_missing` when the result file is no longer in storage.
 - **Origin.** Analyses built here have origin `IBERO`. Analyses saved from vistrace have origin `VISTRACE`.
   - A `VISTRACE` analysis cannot be edited with `PATCH` (`400 analysis_from_vistrace`). It is edited by opening it in vistrace.
   - An `IBERO` analysis cannot be updated through the vistrace `PUT` (`400 analysis_not_from_vistrace`). vistrace must save it as a new analysis.
@@ -1058,6 +1061,20 @@ A browser can only save a file as it arrives when it opens a link, and a link ca
 - Prepared downloads are kept in the API's memory, so they only work with one API process.
 - Preparing takes as long as generating the file: about 20 seconds for the national census edition as Parquet. A proxy in front of the API must allow requests that long.
 - The `GET` endpoints still send the file directly, with the session, for scripts.
+
+## Downloads of stored files
+
+A resource or an analysis result is a file in `storage/`. The web app downloads them as the harmonizer's [direct downloads](#direct-downloads), so the browser saves the file as it arrives instead of holding it whole in memory:
+
+1. `POST .../resources/:resourceId/download` or `POST .../analyses/:analysisId/download`, with the session and any role in the organization. It answers `201 { url, filename, size, expiresAt }`, or the errors of the `GET` (`404 resource_not_found`, `404 resource_file_missing`, `400 analysis_result_not_ready`, `404 analysis_result_missing`, `403`, …) before anything is downloaded.
+2. The browser opens `url` (`/downloads/<token>`, relative to the API), which needs no session: the token is the permission. It answers the file with `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
+
+- The token is random (256 bits) and works **once** and for 15 minutes; after that, or when the file was deleted in the meantime, it returns `404 download_not_found`.
+- Nothing is copied: the link keeps the path of the stored file, and the file is checked again when the link is opened.
+- Links are kept in the API's memory, so they only work with one API process, and are lost when it restarts.
+- Public files need no link: [public datasets](#public-datasets) and the [public catalog](#public-catalog) download them directly.
+
+Every download (these, the `GET` routes with the session, the public ones and the harmonizer's) sends `Content-Length` when the size is known, and the name in `Content-Disposition` as RFC 6266 asks: an ASCII `filename` (accents dropped, any other character as `_`) and, when the name has anything else, the real one in UTF-8 as `filename*`. Slashes in a result's name (it is the analysis title) become `-`. A file missing from storage answers a JSON `404` before anything is sent.
 
 ## File storage
 
