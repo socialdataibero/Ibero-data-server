@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Param, Patch, Post, Query,
 import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard.js';
 import { SysadminGuard } from '../../shared/guards/sysadmin.guard.js';
 import { SysadminOnly } from '../../shared/decorators/sysadmin.decorator.js';
+import { AllowTemporaryPassword } from '../../shared/decorators/allow-temporary-password.decorator.js';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/jwt-payload.interface.js';
 import { AuthRateLimitGuard } from '../auth/auth-rate-limit.guard.js';
@@ -17,6 +18,7 @@ export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   @Get('me')
+  @AllowTemporaryPassword()
   me(@CurrentUser() user: AuthenticatedUser) {
     return this.usersService.findById(user.id);
   }
@@ -27,6 +29,7 @@ export class UsersController {
   }
 
   @Patch('me/password')
+  @AllowTemporaryPassword()
   @UseGuards(AuthRateLimitGuard)
   changePassword(@CurrentUser() user: AuthenticatedUser, @Body() dto: ChangePasswordDto) {
     return this.usersService.changePassword(user.id, dto.currentPassword, dto.newPassword);

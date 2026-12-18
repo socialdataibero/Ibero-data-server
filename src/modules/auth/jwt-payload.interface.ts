@@ -14,4 +14,6 @@ export interface AuthenticatedUser {
   fullName: string;
   isSysadmin: boolean;
   tokenVersion: number;
+  /** Logged in with a temporary password: `JwtAuthGuard` only lets them see their account and change it. */
+  mustChangePassword: boolean;
 }

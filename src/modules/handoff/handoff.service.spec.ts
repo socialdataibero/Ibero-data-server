@@ -2,7 +2,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { HandoffService } from './handoff.service.js';
 
-const user = { id: 'u1', email: 'u1@example.test', fullName: 'User One', isSysadmin: false, tokenVersion: 2 };
+const user = { id: 'u1', email: 'u1@example.test', fullName: 'User One', isSysadmin: false, tokenVersion: 2, mustChangePassword: false };
 const context = { organizationId: 'org-1', organizationName: 'Org', datasetId: 'd1', datasetTitle: 'Dataset' };
 
 function makeService(activeVersion = 2) {

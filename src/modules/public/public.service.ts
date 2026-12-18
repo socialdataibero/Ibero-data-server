@@ -57,6 +57,7 @@ function publicVisitor(): AuthenticatedUser {
     fullName: 'Public visitor',
     isSysadmin: false,
     tokenVersion: 0,
+    mustChangePassword: false,
   };
 }
 

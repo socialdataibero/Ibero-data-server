@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { LocalStorageService } from '../storage/local-storage.service.js';
 import type { CreateOrganizationDto } from './dto/create-organization.dto.js';
 import { SALT_ROUNDS } from '../auth/auth.service.js';
+import { findAccountId } from '../auth/find-account.js';
 import type { AuthenticatedUser } from '../auth/jwt-payload.interface.js';
 import type { AddMemberDto } from './dto/add-member.dto.js';
 import type { AddMemberByEmailDto } from './dto/add-member-by-email.dto.js';
@@ -29,6 +30,8 @@ interface NewAccount {
   email: string;
   fullName: string;
   passwordHash: string;
+  /** Whoever adds the person wrote the password: they choose their own when they first log in. */
+  mustChangePassword: true;
 }
 
 /** A deactivated account cannot join an organization until the sysadmin reactivates it. */
@@ -235,7 +238,7 @@ export class OrganizationsService {
   /** The account to create if the email has none and the details came. Hashed before any transaction takes a lock. */
   private async prepareAccount({ email, fullName, password }: PersonDto): Promise<NewAccount | null> {
     if (!fullName || !password || (await this.findAccountId(this.prisma, email)) !== null) return null;
-    return { email, fullName, passwordHash: await bcrypt.hash(password, SALT_ROUNDS) };
+    return { email, fullName, passwordHash: await bcrypt.hash(password, SALT_ROUNDS), mustChangePassword: true };
   }
 
   /**
@@ -265,18 +268,8 @@ export class OrganizationsService {
     return { userId: id, accountCreated: true };
   }
 
-  /**
-   * The account with that email, whatever its case: `Ana@…` and `ana@…` are the same person, and creating a second
-   * account would split them in two. The exact spelling wins if both exist.
-   */
-  private async findAccountId(db: Prisma.TransactionClient, email: string): Promise<string | null> {
-    const similar = await db.user.findMany({
-      where: { email: { equals: email, mode: 'insensitive' } },
-      select: { id: true, email: true },
-    });
-    // The database compares with ILIKE, where `_` in an email matches any character.
-    const same = similar.filter((user) => user.email.toLowerCase() === email.toLowerCase());
-    return (same.find((user) => user.email === email) ?? same[0])?.id ?? null;
+  private findAccountId(db: Prisma.TransactionClient, email: string) {
+    return findAccountId(db, email);
   }
 
   async removeMember(organizationId: string, userId: string) {

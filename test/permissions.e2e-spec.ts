@@ -324,14 +324,20 @@ describe('Permission matrix (e2e)', () => {
             .request('anonymous', 'post', '/auth/login')
             .send({ email, password }),
         );
-        const memberships = await world.must(
-          world
-            .request('anonymous', 'get', '/users/me/organizations')
-            .set('Authorization', `Bearer ${accessToken}`),
+        // The password is temporary: the session only reaches the account until the person chooses their own.
+        const me = await world.must(
+          world.requestWithToken(accessToken, 'get', '/users/me'),
         );
-        expect(memberships).toMatchObject([
-          { role: 'EDITOR', organizationId: world.orgA },
-        ]);
+        expect(me).toMatchObject({ email, mustChangePassword: true });
+        const { id } = await world.prisma.user.findUniqueOrThrow({
+          where: { email },
+        });
+        expect(
+          await world.prisma.organizationMember.findMany({
+            where: { userId: id },
+            select: { role: true, organizationId: true },
+          }),
+        ).toEqual([{ role: 'EDITOR', organizationId: world.orgA }]);
       }
     });
 
@@ -470,7 +476,7 @@ describe('Permission matrix (e2e)', () => {
         isActive: true,
         memberships: [{ role: 'MEMBER', organization: { id: world.orgA } }],
       });
-      expect(JSON.stringify(items)).not.toMatch(/password/i);
+      expect(JSON.stringify(items)).not.toMatch(/passwordHash|\$2b\$/);
       const inactive = await world.must(
         world
           .request('sysadmin', 'get', '/users')
@@ -487,7 +493,7 @@ describe('Permission matrix (e2e)', () => {
         `/users/${person.id}/deactivate`,
       );
       expect(res.body).toMatchObject({ id: person.id, isActive: false });
-      expect(JSON.stringify(res.body)).not.toMatch(/password/i);
+      expect(JSON.stringify(res.body)).not.toMatch(/passwordHash|\$2b\$/);
       expect((await me(person.token)).status).toBe(401);
       expect((await login(person.email, person.password)).status).toBe(401);
 
@@ -506,7 +512,7 @@ describe('Permission matrix (e2e)', () => {
         .request('sysadmin', 'post', `/users/${person.id}/password`)
         .send({ password: temporary });
       expect(res.status).toBe(200);
-      expect(JSON.stringify(res.body)).not.toMatch(/password/i);
+      expect(JSON.stringify(res.body)).not.toMatch(/passwordHash|\$2b\$/);
       expect((await me(person.token)).status).toBe(401);
       expect((await login(person.email, person.password)).status).toBe(401);
       expect((await login(person.email, temporary)).status).toBe(201);
@@ -606,6 +612,139 @@ describe('Permission matrix (e2e)', () => {
       expect(await world.prisma.organization.count({ where: { slug } })).toBe(
         0,
       );
+    });
+  });
+
+  describe('Temporary passwords', () => {
+    const temporary = 'Temporal-e2e-2026';
+    const own = 'Propia-e2e-2026';
+    const login = (email: string, password: string) =>
+      world
+        .request('anonymous', 'post', '/auth/login')
+        .send({ email, password });
+    const changePassword = (
+      token: string,
+      currentPassword: string,
+      newPassword: string,
+    ) =>
+      world
+        .requestWithToken(token, 'patch', '/users/me/password')
+        .send({ currentPassword, newPassword });
+
+    /** An account an admin of A creates by email, logged in with its temporary password. */
+    async function newPerson(name: string) {
+      const email = world.uniqueEmail(name);
+      await world.must(
+        world
+          .request(
+            'admin',
+            'post',
+            `/organizations/${world.orgA}/members/by-email`,
+          )
+          .send({
+            email,
+            role: 'EDITOR',
+            fullName: `E2E ${name}`,
+            password: temporary,
+          }),
+      );
+      const { accessToken } = (await login(email, temporary)).body;
+      return { email, token: accessToken as string };
+    }
+
+    it('only lets a temporary password see the account and change it', async () => {
+      const { token } = await newPerson('temporary');
+      const me = await world.requestWithToken(token, 'get', '/users/me');
+      expect([me.status, me.body.mustChangePassword]).toEqual([200, true]);
+      for (const [method, path] of [
+        ['get', '/users/me/organizations'],
+        ['get', '/organizations'],
+        ['get', `/organizations/${world.orgA}/datasets`],
+        ['get', '/harmonizer/surveys'],
+        ['patch', '/users/me'],
+      ] as const) {
+        const res = await world
+          .requestWithToken(token, method, path)
+          .send({ fullName: 'Otro' });
+        expect([path, res.status, res.body.code]).toEqual([
+          path,
+          403,
+          'password_change_required',
+        ]);
+      }
+    });
+
+    it('asks for a different password with the usual rules, then opens everything', async () => {
+      const { email, token } = await newPerson('chooses');
+      const same = await changePassword(token, temporary, temporary);
+      expect([same.status, same.body.code]).toEqual([400, 'same_password']);
+      const weak = await changePassword(token, temporary, 'short');
+      expect(weak.body.code).toBe('validation_error');
+
+      const { accessToken } = await world.must(
+        changePassword(token, temporary, own),
+      );
+      expect(
+        (
+          await world.requestWithToken(
+            accessToken,
+            'get',
+            `/organizations/${world.orgA}/datasets`,
+          )
+        ).status,
+      ).toBe(200);
+      expect((await login(email, temporary)).status).toBe(401);
+      expect((await login(email, own)).status).toBe(201);
+    });
+
+    it('also comes with a reset by the sysadmin and with /auth/register', async () => {
+      const person = await world.createPerson('reset-temporary');
+      await world.must(
+        world
+          .request('sysadmin', 'post', `/users/${person.id}/password`)
+          .send({ password: temporary }),
+      );
+      const registered = world.uniqueEmail('registered');
+      await world.must(
+        world
+          .request('sysadmin', 'post', '/auth/register')
+          .send({
+            email: registered,
+            fullName: 'E2E registered',
+            password: temporary,
+          }),
+      );
+      for (const email of [person.email, registered]) {
+        const { accessToken } = (await login(email, temporary)).body;
+        const res = await world.requestWithToken(
+          accessToken,
+          'get',
+          '/organizations',
+        );
+        expect(res.body.code).toBe('password_change_required');
+      }
+      // Accounts that chose their own password are not touched.
+      expect(
+        (await world.request('member', 'get', '/organizations')).status,
+      ).toBe(200);
+    });
+
+    it('logs in and refuses a second account whatever the case of the email', async () => {
+      const person = await world.createPerson('case');
+      expect(
+        (await login(person.email.toUpperCase(), person.password)).status,
+      ).toBe(201);
+      const twin = await world
+        .request('sysadmin', 'post', '/auth/register')
+        .send({
+          email: person.email.toUpperCase(),
+          fullName: 'E2E twin',
+          password: temporary,
+        });
+      expect([twin.status, twin.body.code]).toEqual([
+        409,
+        'email_already_registered',
+      ]);
     });
   });
 

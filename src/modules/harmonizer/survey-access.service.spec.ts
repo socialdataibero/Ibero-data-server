@@ -11,6 +11,7 @@ const user = (isSysadmin = false): AuthenticatedUser => ({
   fullName: 'U',
   isSysadmin,
   tokenVersion: 0,
+  mustChangePassword: false,
 });
 
 function makeService(opts: { surveyOrg?: string | null; role?: OrgRole | null; orgExists?: boolean }) {

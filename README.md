@@ -177,7 +177,9 @@ Heavy work runs outside the API, in a worker process (`src/worker.ts`), so a job
 | --- | --- | --- | --- |
 | `POST` | `/auth/register` | sysadmin | Create an account. Returns `{ accessToken }`. |
 | `POST` | `/auth/login` | none | Returns `{ accessToken }`. |
-| `GET` | `/users/me` | session | Current user. |
+| `GET` | `/users/me` | session | Current user, with `mustChangePassword`. |
+| `PATCH` | `/users/me` | session | Change your name: `{ fullName }`. |
+| `PATCH` | `/users/me/password` | session | Change your password: `{ currentPassword, newPassword }`. Returns a new `{ accessToken }`. |
 | `GET` | `/users/me/organizations` | session | Current user's memberships, with each organization. |
 | `GET` | `/users` | sysadmin | List accounts. Supports `q` (name or email), `status` (`active`, `inactive`), `limit` (1–200, default 50) and `offset`. |
 | `POST` | `/users/:userId/deactivate` | sysadmin | Deactivate an account. |
@@ -187,10 +189,12 @@ Heavy work runs outside the API, in a worker process (`src/worker.ts`), so a job
 Rules:
 
 - There is no public sign-up (SDI-111). Accounts are created by the sysadmin here or when creating an organization, or by an organization's `ADMIN` when [adding a person](#organizations-and-roles) who has none. Required fields: `email` (valid email), `password` (10+ characters with at least one letter and one digit), `fullName` (2+ characters).
-- Emails are unique. A repeated email returns `409 email_already_registered`.
+- Emails are unique whatever their case: `Ana@…` and `ana@…` are the same account. A repeated email returns `409 email_already_registered`.
 - New users are never sysadmins. The only sysadmin path is the seed.
 - The session token is a JWT valid for 7 days. Send it as `Authorization: Bearer <token>`.
-- Login returns `401 user_not_found` when the email does not exist or the user is inactive, and `401 wrong_password` when the password is wrong.
+- Login takes the email in any case. It returns `401 invalid_credentials` when the email does not exist, the user is inactive or the password is wrong, without saying which.
+- **Temporary passwords.** An account gets one when someone else writes its password: created by the sysadmin (`/auth/register`, or as the first admin of an organization), added by email by an organization's `ADMIN`, or reset by the sysadmin. Until the person chooses their own, `GET /users/me` says `mustChangePassword: true` and every other route with a session answers `403 password_change_required`, except `PATCH /users/me/password`. Accounts that chose their own password are not affected.
+- **Changing your password.** `newPassword` follows the rules of `/auth/register` (10+ characters with a letter and a digit) and must differ from the current one (`400 same_password`). A wrong `currentPassword` returns `400 wrong_current_password`. It signs out every other session, lifts `mustChangePassword`, and returns a token for this one. Attempts are limited like logging in.
 - A user with `isActive = false` cannot log in and existing tokens stop working.
 - **Accounts (sysadmin).** `GET /users` returns `{ total, items }`, by name; each item has `id`, `email`, `fullName`, `isSysadmin`, `isActive`, `createdAt` and `memberships` (`role` and `organization: { id, name }`). The answers of these routes never include the password or its hash. Anyone else gets `403 sysadmin_required`; an unknown account, `404 user_not_found`.
   - Deactivating closes every session of the account, and they stay closed after it is reactivated: the person logs in again with the same password. Deactivating or reactivating an account that already is returns it unchanged.

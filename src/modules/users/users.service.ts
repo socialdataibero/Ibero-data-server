@@ -5,7 +5,14 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { AuthService, SALT_ROUNDS } from '../auth/auth.service.js';
 import type { ListAccountsDto } from './dto/list-accounts.dto.js';
 
-const PROFILE_SELECT = { id: true, email: true, fullName: true, isSysadmin: true, createdAt: true } as const;
+const PROFILE_SELECT = {
+  id: true,
+  email: true,
+  fullName: true,
+  isSysadmin: true,
+  mustChangePassword: true,
+  createdAt: true,
+} as const;
 
 /** What the sysadmin sees of an account: never its password or hash. */
 const ACCOUNT_SELECT = {
@@ -47,11 +54,15 @@ export class UsersService {
     if (!(await bcrypt.compare(currentPassword, user.passwordHash))) {
       throw new BadRequestException({ code: 'wrong_current_password', message: 'The current password is incorrect.' });
     }
+    // Above all for a temporary password: keeping it would leave the account open to whoever wrote it.
+    if (await bcrypt.compare(newPassword, user.passwordHash)) {
+      throw new BadRequestException({ code: 'same_password', message: 'The new password must be different from the current one.' });
+    }
     const passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
     // Bumping tokenVersion signs out every other session (SDI-133); this one gets a fresh token.
     const updated = await this.prisma.user.update({
       where: { id },
-      data: { passwordHash, tokenVersion: { increment: 1 } },
+      data: { passwordHash, tokenVersion: { increment: 1 }, mustChangePassword: false },
     });
     return this.authService.buildToken(updated.id, updated.email, updated.isSysadmin, updated.tokenVersion);
   }
@@ -106,7 +117,10 @@ export class UsersService {
     });
   }
 
-  /** Sets a temporary password the sysadmin hands over, and closes all the sessions of the account. */
+  /**
+   * Sets a temporary password the sysadmin hands over, and closes all the sessions of the account. The person has to
+   * choose their own when they log in.
+   */
   async resetPassword(actorId: string, userId: string, password: string) {
     this.assertNotOwnAccount(actorId, userId);
     if (!(await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true } }))) {
@@ -115,7 +129,7 @@ export class UsersService {
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
     return this.prisma.user.update({
       where: { id: userId },
-      data: { passwordHash, tokenVersion: { increment: 1 } },
+      data: { passwordHash, tokenVersion: { increment: 1 }, mustChangePassword: true },
       select: ACCOUNT_SELECT,
     });
   }

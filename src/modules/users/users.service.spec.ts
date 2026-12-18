@@ -13,10 +13,13 @@ async function makeService(password: string) {
     isActive: true,
     tokenVersion: 0,
     passwordHash: await bcrypt.hash(password, 4),
+    mustChangePassword: true,
   };
   const prisma = {
     user: {
       findUnique: vi.fn(async () => user),
+      findMany: vi.fn(async ({ where }: any) =>
+        where.email.equals.toLowerCase() === user.email ? [{ id: user.id, email: user.email }] : []),
       update: vi.fn(async ({ data }: any) => {
         const { tokenVersion, ...rest } = data;
         Object.assign(user, rest);
@@ -42,6 +45,16 @@ describe('UsersService.changePassword', () => {
     await expect(service.changePassword('u1', 'nope', 'new-password')).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.user.update).not.toHaveBeenCalled();
     expect(await bcrypt.compare('old-password', user.passwordHash)).toBe(true);
+  });
+
+  it('refuses keeping the same password and, with a new one, lifts the temporary password', async () => {
+    const { service, user } = await makeService('Temporal2026');
+    await expect(service.changePassword('u1', 'Temporal2026', 'Temporal2026')).rejects.toMatchObject({
+      response: { code: 'same_password' },
+    });
+    expect(user.mustChangePassword).toBe(true);
+    await service.changePassword('u1', 'Temporal2026', 'Propia-2026x');
+    expect(user.mustChangePassword).toBe(false);
   });
 
   it('signs out sessions opened before the change and keeps the current one (SDI-133)', async () => {

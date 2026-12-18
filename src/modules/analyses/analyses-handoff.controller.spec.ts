@@ -15,7 +15,7 @@ it('carries the opened analysis edit version and result node through the canvas 
   })) };
   const controller = new AnalysesController({} as any, analyses as any, resources as any, handoff);
   const { url } = await controller.vistraceHandoff('o1', 'd1', 'an-1', {
-    id: 'u1', email: 'user@example.test', fullName: 'User', tokenVersion: 0, isSysadmin: false,
+    id: 'u1', email: 'user@example.test', fullName: 'User', tokenVersion: 0, isSysadmin: false, mustChangePassword: false,
   });
   const payload = handoff.consume(new URL(url).searchParams.get('handoff')!);
   expect(payload?.ibero).toMatchObject({

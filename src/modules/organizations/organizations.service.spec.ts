@@ -170,7 +170,7 @@ describe('OrganizationsService membership protections', () => {
   });
   it('shows who the members are only to members and sysadmins', async () => {
     const { service } = setup({ a: 'ADMIN' });
-    const viewer = { id: 'outsider', email: 'x@example.com', fullName: 'X', isSysadmin: false, tokenVersion: 0 };
+    const viewer = { id: 'outsider', email: 'x@example.com', fullName: 'X', isSysadmin: false, tokenVersion: 0, mustChangePassword: false };
     expect(await service.findOne('org', viewer)).toEqual({ id: 'org', _count: { datasets: 0, members: 1 } });
     for (const insider of [{ ...viewer, id: 'a' }, { ...viewer, isSysadmin: true }]) {
       expect(await service.findOne('org', insider)).toMatchObject({
