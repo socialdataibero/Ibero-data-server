@@ -176,13 +176,13 @@ Heavy work runs outside the API, in a worker process (`src/worker.ts`), so a job
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
-| `POST` | `/auth/register` | sysadmin | Create an account. Returns `{ accessToken }`. |
+| `POST` | `/auth/register` | sysadmin | Create an account with a temporary password. Returns the new account (`id`, `email`, `fullName`, `isSysadmin`), not a token: the sysadmin stays signed in as themselves. |
 | `POST` | `/auth/login` | none | Returns `{ accessToken }`. |
 | `GET` | `/users/me` | session | Current user, with `mustChangePassword`. |
 | `PATCH` | `/users/me` | session | Change your name: `{ fullName }`. |
 | `PATCH` | `/users/me/password` | session | Change your password: `{ currentPassword, newPassword }`. Returns a new `{ accessToken }`. |
 | `GET` | `/users/me/organizations` | session | Current user's memberships, with each organization. |
-| `GET` | `/users` | sysadmin | List accounts. Supports `q` (name or email), `status` (`active`, `inactive`), `limit` (1–200, default 50) and `offset`. |
+| `GET` | `/users` | sysadmin | List accounts. Supports `q` (name or email), `status` (`active`, `inactive`), `role` and `organizationId` (each can repeat), `mustChangePassword` (`true`, `false`), `sort`, `limit` (1–200, default 50) and `offset`. |
 | `POST` | `/users/:userId/deactivate` | sysadmin | Deactivate an account. |
 | `POST` | `/users/:userId/reactivate` | sysadmin | Reactivate an account. |
 | `POST` | `/users/:userId/password` | sysadmin | Set a temporary password: `{ password }`. |
@@ -197,7 +197,9 @@ Rules:
 - **Temporary passwords.** An account gets one when someone else writes its password: created by the sysadmin (`/auth/register`, or as the first admin of an organization), added by email by an organization's `ADMIN`, or reset by the sysadmin. Until the person chooses their own, `GET /users/me` says `mustChangePassword: true` and every other route with a session answers `403 password_change_required`, except `PATCH /users/me/password`. The downloads that also take a vistrace token (`GET .../download` of a resource or an analysis) refuse that session the same way. Accounts that chose their own password are not affected.
 - **Changing your password.** `newPassword` follows the rules of `/auth/register` (10+ characters with a letter and a digit) and must differ from the current one (`400 same_password`). A wrong `currentPassword` returns `400 wrong_current_password`. It signs out every other session, lifts `mustChangePassword`, and returns a token for this one. Attempts are limited like logging in.
 - A user with `isActive = false` cannot log in and existing tokens stop working.
-- **Accounts (sysadmin).** `GET /users` returns `{ total, items }`, by name; each item has `id`, `email`, `fullName`, `isSysadmin`, `isActive`, `createdAt` and `memberships` (`role` and `organization: { id, name }`). The answers of these routes never include the password or its hash. Anyone else gets `403 sysadmin_required`; an unknown account, `404 user_not_found`.
+- **Accounts (sysadmin).** `GET /users` returns `{ total, items }`, by name unless `sort` says otherwise; each item has `id`, `email`, `fullName`, `isSysadmin`, `isActive`, `mustChangePassword`, `createdAt` and `memberships` (`role` and `organization: { id, name }`).
+  - Filters add up: an account must match all of them. Repeating `role` or `organizationId` (`?role=ADMIN&role=EDITOR`) accepts any of the values. `role` and `organizationId` look at one membership: with both, the account has one of those roles in one of those organizations. `mustChangePassword=true` keeps the accounts still on a temporary password; `false`, those that chose their own. An unknown role, an `organizationId` that is not a UUID or another `mustChangePassword` returns `400 validation_error`.
+  - `sort`: `name-asc` (default), `name-desc`, `recent` (newest account first) or `organizations-desc` (most organizations first). Ties are broken by email, so paging never repeats or skips an account. The answers of these routes never include the password or its hash. Anyone else gets `403 sysadmin_required`; an unknown account, `404 user_not_found`.
   - Deactivating closes every session of the account, and they stay closed after it is reactivated: the person logs in again with the same password. Deactivating or reactivating an account that already is returns it unchanged.
   - An account that is the only active `ADMIN` of an organization cannot be deactivated: `409 account_is_last_admin`, with the organizations in `params.organizations` (`[{ id, name }]`). Another admin has to be named first.
   - Resetting the password sets a temporary one with the rules of `/auth/register`, closes every session and does not change `isActive`. There are no emails: the sysadmin hands it over and the person changes it in their profile.
@@ -230,7 +232,8 @@ Rules:
 
 - Every route with `:organizationId` first checks that the organization exists and returns `404 organization_not_found` if it does not. This happens before the role check, so it applies to sysadmins too, and a missing organization never returns `403`.
 - A sysadmin passes every role check in every organization.
-- "Any user" means any logged-in user, member or not.
+- "Any user" means any logged-in user, member or not. Under a dataset, a `PRIVATE` one narrows it to its members and the sysadmin: anyone else gets `404 dataset_not_found`, as if it did not exist, and does not see it in lists.
+- "Any role" means any of `ADMIN`, `EDITOR` and `MEMBER` of that organization (or the sysadmin); anyone else gets `403 insufficient_role`.
 - **Creating an organization.** The body is `{ name, slug, description?, firstAdmin: { email, fullName?, password? } }`. `firstAdmin` is required (`400 validation_error` without it) and becomes its only member, as `ADMIN`. It is found or created exactly like a person [added by email](#organizations-and-roles): an existing account is not changed, and an email with no account needs `fullName` and a temporary `password` (`400 new_account_details_required`). The sysadmin who creates it is not a member unless they give their own email. The response is the organization plus `firstAdmin: { userId, accountCreated }`.
 - Creating an organization is all or nothing: when it fails, neither the organization nor a new account is left.
 - Organization fields: `name` (2+ characters), `slug` (unique, slug format), optional `description`. A taken slug returns `409 organization_slug_taken`.
@@ -1102,6 +1105,4 @@ When the server starts, it cleans `storage/harmonizer/` (report SDI-100). It del
 
 The code currently behaves as described below. It is not yet decided whether each behavior is intended. When one is decided, update the relevant section and remove it from this list.
 
-- **Login errors.** Different codes for an unknown email and a wrong password reveal which emails are registered.
-- **Email format.** Registration only requires a non-empty email; the format is not checked.
-- **Unused pieces.** `SysadminGuard` and the `PENDING` analysis status exist but are not used.
+- **Unused status.** The `PENDING` analysis status exists in the schema but is not used.

@@ -3,7 +3,7 @@ import { OrgRole, Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AuthService, SALT_ROUNDS } from '../auth/auth.service.js';
-import type { ListAccountsDto } from './dto/list-accounts.dto.js';
+import type { AccountSort, ListAccountsDto } from './dto/list-accounts.dto.js';
 
 const PROFILE_SELECT = {
   id: true,
@@ -25,6 +25,14 @@ const ACCOUNT_SELECT = {
 } as const satisfies Prisma.UserSelect;
 
 const DEFAULT_LIMIT = 50;
+
+/** Each order ends on the email, which is unique, so pages never repeat or skip an account. */
+const ACCOUNT_ORDER: Record<AccountSort, Prisma.UserOrderByWithRelationInput[]> = {
+  'name-asc': [{ fullName: 'asc' }, { email: 'asc' }],
+  'name-desc': [{ fullName: 'desc' }, { email: 'desc' }],
+  recent: [{ createdAt: 'desc' }, { email: 'asc' }],
+  'organizations-desc': [{ memberships: { _count: 'desc' } }, { fullName: 'asc' }, { email: 'asc' }],
+};
 
 @Injectable()
 export class UsersService {
@@ -67,8 +75,25 @@ export class UsersService {
     return this.authService.buildToken(updated.id, updated.email, updated.isSysadmin, updated.tokenVersion);
   }
 
-  /** Every account, by name, with its organizations and role in each. For the sysadmin. */
-  async listAccounts({ q, status, limit = DEFAULT_LIMIT, offset = 0 }: ListAccountsDto) {
+  /**
+   * Every account (by name unless `sort` says otherwise), with its organizations and role in each. For the
+   * sysadmin. `role` and `organizationId` look at one membership: with both, the account has one of those roles in
+   * one of those organizations.
+   */
+  async listAccounts({
+    q,
+    status,
+    role,
+    organizationId,
+    mustChangePassword,
+    sort = 'name-asc',
+    limit = DEFAULT_LIMIT,
+    offset = 0,
+  }: ListAccountsDto) {
+    const membership: Prisma.OrganizationMemberWhereInput = {
+      ...(role?.length ? { role: { in: role } } : {}),
+      ...(organizationId?.length ? { organizationId: { in: organizationId } } : {}),
+    };
     const where: Prisma.UserWhereInput = {
       ...(q
         ? {
@@ -79,13 +104,15 @@ export class UsersService {
           }
         : {}),
       ...(status ? { isActive: status === 'active' } : {}),
+      ...(mustChangePassword !== undefined ? { mustChangePassword } : {}),
+      ...(Object.keys(membership).length ? { memberships: { some: membership } } : {}),
     };
     const [total, items] = await Promise.all([
       this.prisma.user.count({ where }),
       this.prisma.user.findMany({
         where,
         select: ACCOUNT_SELECT,
-        orderBy: [{ fullName: 'asc' }, { email: 'asc' }],
+        orderBy: ACCOUNT_ORDER[sort],
         take: limit,
         skip: offset,
       }),

@@ -4,8 +4,8 @@
  * session, a user with no organization and the admin of another one, so every row also proves
  * that a role is worth nothing outside its organization.
  *
- * Rules of the matrix that are not implemented yet are `it.todo` with the module that brings them
- * (`planes-pendientes/permisos.md`).
+ * Every cell of the matrix (`matriz_permisos.md`, outside the repo) has a test here, and that file
+ * names it. A change to who may do something changes the test and the matrix together.
  *
  * Needs the database and Redis of `npm run start:dev`. It creates its own data and deletes it.
  */

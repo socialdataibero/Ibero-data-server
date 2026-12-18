@@ -70,3 +70,72 @@ describe('UsersService.changePassword', () => {
     expect(await auth.validateUser(jwt.verify(accessToken))).not.toBeNull();
   });
 });
+
+describe('UsersService.listAccounts', () => {
+  function makeListService() {
+    const prisma = {
+      user: {
+        count: vi.fn(async (_args: unknown) => 0),
+        findMany: vi.fn(async (_args: unknown) => []),
+      },
+    };
+    const service = new UsersService(prisma as any, {} as AuthService);
+    const whereOf = async (query: Parameters<UsersService['listAccounts']>[0]) => {
+      await service.listAccounts(query);
+      const { where } = prisma.user.findMany.mock.calls.at(-1)![0] as any;
+      expect(prisma.user.count).toHaveBeenLastCalledWith({ where });
+      return where;
+    };
+    const orderOf = async (query: Parameters<UsersService['listAccounts']>[0]) => {
+      await service.listAccounts(query);
+      return (prisma.user.findMany.mock.calls.at(-1)![0] as any).orderBy;
+    };
+    return { whereOf, orderOf };
+  }
+
+  it('sorts by name unless told otherwise, always ending on the unique email', async () => {
+    const { orderOf } = makeListService();
+    expect(await orderOf({})).toEqual([{ fullName: 'asc' }, { email: 'asc' }]);
+    expect(await orderOf({ sort: 'name-desc' })).toEqual([{ fullName: 'desc' }, { email: 'desc' }]);
+    expect(await orderOf({ sort: 'recent' })).toEqual([{ createdAt: 'desc' }, { email: 'asc' }]);
+    expect(await orderOf({ sort: 'organizations-desc' })).toEqual([
+      { memberships: { _count: 'desc' } },
+      { fullName: 'asc' },
+      { email: 'asc' },
+    ]);
+  });
+
+  it('filters by role and organization on one membership', async () => {
+    const { whereOf } = makeListService();
+    expect(await whereOf({ role: ['ADMIN', 'EDITOR'], organizationId: ['org-a'] })).toEqual({
+      memberships: { some: { role: { in: ['ADMIN', 'EDITOR'] }, organizationId: { in: ['org-a'] } } },
+    });
+    expect(await whereOf({ organizationId: ['org-a', 'org-b'] })).toEqual({
+      memberships: { some: { organizationId: { in: ['org-a', 'org-b'] } } },
+    });
+  });
+
+  it('filters by temporary password, both ways', async () => {
+    const { whereOf } = makeListService();
+    expect(await whereOf({ mustChangePassword: true })).toEqual({ mustChangePassword: true });
+    expect(await whereOf({ mustChangePassword: false })).toEqual({ mustChangePassword: false });
+  });
+
+  it('combines the filters with the search and the status', async () => {
+    const { whereOf } = makeListService();
+    expect(await whereOf({ q: 'ana', status: 'inactive', role: ['MEMBER'], mustChangePassword: true })).toEqual({
+      OR: [
+        { fullName: { contains: 'ana', mode: 'insensitive' } },
+        { email: { contains: 'ana', mode: 'insensitive' } },
+      ],
+      isActive: false,
+      mustChangePassword: true,
+      memberships: { some: { role: { in: ['MEMBER'] } } },
+    });
+  });
+
+  it('adds no condition for empty filters', async () => {
+    const { whereOf } = makeListService();
+    expect(await whereOf({ role: [], organizationId: [] })).toEqual({});
+  });
+});
