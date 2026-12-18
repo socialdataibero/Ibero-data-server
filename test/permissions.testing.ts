@@ -58,6 +58,7 @@ const USERS: Record<
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 interface DatasetFixture {
   id: string;
+  slug: string;
   resourceId: string;
   publicAnalysis: { id: string; slug: string };
   privateAnalysis: { id: string; slug: string };
@@ -382,8 +383,13 @@ export class PermissionsWorld {
     const { id: resourceId } = await this.must(
       this.uploadResource('editor', id),
     );
+    const { slug } = await this.prisma.dataset.findUniqueOrThrow({
+      where: { id },
+      select: { slug: true },
+    });
     return {
       id,
+      slug,
       resourceId,
       publicAnalysis: await this.createAnalysis(id, resourceId, 'PUBLIC'),
       privateAnalysis: await this.createAnalysis(id, resourceId, 'PRIVATE'),

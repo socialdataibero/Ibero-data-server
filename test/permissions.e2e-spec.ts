@@ -951,7 +951,68 @@ describe('Permission matrix (e2e)', () => {
       });
     });
 
-    it.todo('M10: views and downloads a public dataset without a session');
+    it('views and downloads a public dataset: anyone', async () => {
+      const { slug, resourceId } = world.publicDataset;
+      const dataset = `/public/datasets/${slug}`;
+      for (const path of [
+        dataset,
+        `${dataset}/resources/${resourceId}/download`,
+      ]) {
+        await expectStatuses(everyone(200), (actor) =>
+          world.request(actor, 'get', path),
+        );
+      }
+      const listed = await world
+        .request('anonymous', 'get', '/public/datasets')
+        .query({ q: slug, limit: 100 });
+      expect(
+        listed.body.items.map((item: { name: string }) => item.name),
+      ).toContain(slug);
+    });
+
+    it('keeps a private dataset out of the public routes, even for its members', async () => {
+      const { slug, resourceId } = world.privateDataset;
+      const dataset = `/public/datasets/${slug}`;
+      for (const path of [
+        dataset,
+        `${dataset}/resources/${resourceId}/download`,
+      ]) {
+        await expectStatuses(everyone(404), (actor) =>
+          world.request(actor, 'get', path),
+        );
+      }
+      const listed = await world
+        .request('anonymous', 'get', '/public/datasets')
+        .query({ q: slug, limit: 100 });
+      // Search is by substring: other test datasets may match, but never this one.
+      expect(
+        listed.body.items.map((item: { name: string }) => item.name),
+      ).not.toContain(slug);
+    });
+
+    it('shows a public dataset without its owner or its private analyses', async () => {
+      const { slug, publicAnalysis } = world.publicDataset;
+      const { body } = await world.request(
+        'anonymous',
+        'get',
+        `/public/datasets/${slug}`,
+      );
+      expect(body.analyses).toEqual([
+        { name: publicAnalysis.slug, title: publicAnalysis.slug },
+      ]);
+      expect(body.resources).toHaveLength(1);
+      for (const key of ['ownerId', 'owner', 'visibility', 'editVersion']) {
+        expect(body).not.toHaveProperty(key);
+      }
+      expect(JSON.stringify(body)).not.toMatch(/storageKey|@/);
+    });
+
+    it('downloads from a public dataset only its own files', async () => {
+      const path = `/public/datasets/${world.publicDataset.slug}/resources/${world.privateDataset.resourceId}/download`;
+      await expectStatuses(everyone(404), (actor) =>
+        world.request(actor, 'get', path),
+      );
+    });
   });
 
   describe('Survey harmonizer', () => {

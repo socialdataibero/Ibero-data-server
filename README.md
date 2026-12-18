@@ -286,7 +286,7 @@ Rules:
   - The original must exist in the same organization (`400 revision_source_not_found`).
   - The original must not already have a newer revision (`400 dataset_already_superseded`). Revisions form a straight line, never a tree.
   - The new dataset gets `revision = original.revision + 1`, and the original is marked as superseded by it.
-- `visibility` only affects the [public catalog](#public-catalog). Logged-in users can list and read every dataset, public or private.
+- `visibility`: a `PRIVATE` dataset is reached only by the members of its organization and the sysadmin; anyone else gets `404 dataset_not_found` and does not see it in lists. A `PUBLIC` dataset can be read by any logged-in user and, with no session, through [public datasets](#public-datasets): its metadata and every one of its files, which anyone can download.
 - Deleting a dataset deletes its resources and analyses and their files. Revisions that pointed to it lose that link but are kept.
 
 ## Resources (Parquet files)
@@ -540,7 +540,7 @@ The answer:
 
 ## Public catalog
 
-These endpoints need no login. The catalog lists **analyses**, not datasets.
+These endpoints need no login. The catalog lists **analyses**; public datasets have [their own routes](#public-datasets).
 
 An analysis is public when **its status is `DONE`, its own `visibility` is `PUBLIC` and its dataset's visibility is `PUBLIC`**. Making a dataset public does not publish its private analyses.
 
@@ -558,6 +558,22 @@ An analysis is public when **its status is `DONE`, its own `visibility` is `PUBL
 Response shapes follow CKAN naming (`name` is the slug, `title` the display name, `notes` the description) because vistrace was built against CKAN.
 
 Because the resource download is scoped to the dataset, publishing one analysis also makes every resource of that dataset downloadable.
+
+### Public datasets
+
+These endpoints need no login either. A dataset whose `visibility` is `PUBLIC` can be searched, seen and its files downloaded by anyone. Only that: SQL, step previews and vistrace stay with the members, and with public analyses.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/public/datasets` | Search. `q` (title, description, source organization, exact tag, exact year, organization name), `org` (organization slug), `sort` (`recent` default, `title-asc`, `title-desc`), `limit` (default 24, max 100), `offset`. Returns `{ total, items }`. |
+| `GET` | `/public/datasets/:slug` | One dataset with its files and its public analyses. |
+| `GET` | `/public/datasets/:slug/resources/:resourceId/download` | Download one of its files, with `Content-Length`. |
+
+- Same CKAN naming as the catalog. Each item has `id`, `name`, `title`, `notes`, `type: "dataset"`, `organization { id, name, title }`, `tags`, `year`, `survey`, `period_type`, `source_org`, `source_url`, `license_id`, `revision`, `num_resources`, `metadata_created` and `metadata_modified`.
+- The detail adds `changelog`; `revision_of` and `superseded_by` as `{ name, title, revision }`, only when that revision is public too (`null` otherwise); `resources` as `{ id, name, filename, format, size, columns, created }`; and `analyses`, the dataset's public `DONE` analyses as `{ name, title }`, whose `name` opens them in the catalog.
+- It never shows the owner, private analyses, private revisions, storage paths or the harmonizer metadata of its files.
+- A private dataset answers exactly like one that does not exist, even to its members and to the sysadmin: `404 public_dataset_not_found`. A file of another dataset returns `404 resource_not_found`, and a file missing from storage `404 resource_file_missing`.
+- Making a dataset public makes every one of its files downloadable by anyone, including those already in it and those uploaded later. The web app asks for confirmation first, listing them.
 
 ## vistrace handoff
 
@@ -1069,7 +1085,6 @@ When the server starts, it cleans `storage/harmonizer/` (report SDI-100). It del
 
 The code currently behaves as described below. It is not yet decided whether each behavior is intended. When one is decided, update the relevant section and remove it from this list.
 
-- **Private datasets.** `PRIVATE` only hides a dataset from the public catalog. Any logged-in user can still list and read it.
 - **Login errors.** Different codes for an unknown email and a wrong password reveal which emails are registered.
 - **Email format.** Registration only requires a non-empty email; the format is not checked.
 - **Unused pieces.** `SysadminGuard` and the `PENDING` analysis status exist but are not used.
