@@ -18,6 +18,7 @@ import {
   type VariableMetadataColumn,
 } from './template-metadata.js';
 import {
+  overCategoryLimit,
   findTemplate,
   type InputSpec,
   type MissingChoice,
@@ -229,8 +230,8 @@ function resolveInput(
       { input: spec.name, variable: name, role: column.role, roles: spec.roles },
     );
   }
-  const categories = column.categories?.length ?? 0;
-  if (spec.maxCategories !== undefined && categories > spec.maxCategories) {
+  if (overCategoryLimit(spec, column)) {
+    const categories = column.categories?.length ?? 0;
     bad(
       'template_too_many_categories',
       `"${column.label}" has ${categories} categories and "${spec.name}" takes at most ${spec.maxCategories}.`,

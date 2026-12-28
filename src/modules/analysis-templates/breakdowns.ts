@@ -1,9 +1,13 @@
 import { BadRequestException } from '@nestjs/common';
 import type { VariableMetadata, VariableMetadataColumn } from './template-metadata.js';
 
-/** Most breakdowns of one analysis, and most cells per condition (proposal, section 5.9). */
-export const MAX_BREAKDOWNS = 2;
-export const MAX_CELLS = 10_000;
+/**
+ * Most breakdowns of one analysis, and most cells per condition. The largest result meant to fit
+ * is an age pyramid by municipality of Oaxaca: 570 × 21 × 2 cells, which `checkCells` counts as
+ * 48,048 with the totals and the empty keys.
+ */
+export const MAX_BREAKDOWNS = 3;
+export const MAX_CELLS = 50_000;
 export const MAX_BREAKDOWN_CATEGORIES = 30;
 
 /** Every subset of `items`, the empty one first: the marginal combinations of the breakdowns. */

@@ -126,9 +126,9 @@ describe('review fixes at the result boundary', () => {
     }, incomplete)).rejects.toMatchObject({ response: { code: 'template_too_many_categories' } });
   });
 
-  it('rejects actual cells above 10,000 when the catalogs underestimate the result', async () => {
+  it('rejects actual cells above the limit when the catalogs underestimate the result', async () => {
     await expect(runSynthetic(`SELECT 2 AS EDAD, CAST(g AS VARCHAR) AS G, CAST(a AS VARCHAR) AS A, CAST(b AS VARCHAR) AS B
-      FROM range(10) AS gs(g) CROSS JOIN range(30) AS aa(a) CROSS JOIN range(30) AS bb(b)`, {
+      FROM range(60) AS gs(g) CROSS JOIN range(30) AS aa(a) CROSS JOIN range(30) AS bb(b)`, {
       ...request, group: 'G', breakdowns: ['A', 'B'],
     }, incomplete)).rejects.toMatchObject({ response: { code: 'template_too_many_cells' } });
   });
@@ -142,7 +142,7 @@ describe('distribution aggregation and cell preflight', () => {
     design: 'census',
     columns: [
       ...metadata.columns,
-      ...[['V', 10], ['G', 32], ['A', 2], ['B', 12]].map(([name, levels]) => ({
+      ...[['V', 30], ['G', 32], ['A', 2], ['B', 12]].map(([name, levels]) => ({
         name: String(name), label: String(name), role: 'category', categories: catalog(Number(levels)),
       })),
     ],
@@ -153,7 +153,7 @@ describe('distribution aggregation and cell preflight', () => {
     const execute = vi.fn();
     await expect(runTemplate(request, census, execute)).rejects.toMatchObject({
       status: 400,
-      response: { code: 'template_too_many_cells', params: { cells: 19_040, cap: 10_000 } },
+      response: { code: 'template_too_many_cells', params: { cells: 57_120, cap: 50_000 } },
     });
     expect(execute).not.toHaveBeenCalled();
   });
@@ -162,8 +162,7 @@ describe('distribution aggregation and cell preflight', () => {
     const withMissing = {
       ...census,
       columns: census.columns.map((c) => {
-        if (c.name === 'G') return { ...c, categories: catalog(15) };
-        if (c.name === 'V') return { ...c, categories: catalog(11), missingCodes: ['10'] };
+        if (c.name === 'V') return { ...c, categories: catalog(27), missingCodes: ['26'] };
         return c;
       }),
     };
@@ -174,19 +173,37 @@ describe('distribution aggregation and cell preflight', () => {
 
     const execute = vi.fn();
     await expect(runTemplate({ ...request, missing: 'include' }, withMissing, execute)).rejects.toMatchObject({
-      response: { code: 'template_too_many_cells', params: { cells: 10_472, cap: 10_000 } },
+      response: { code: 'template_too_many_cells', params: { cells: 51_408, cap: 50_000 } },
     });
     expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('takes the age pyramid by municipality of Oaxaca: 48,048 cells before running, 35,973 rows', async () => {
+    const pyramid = { ...census, columns: [
+      ...metadata.columns,
+      { name: 'V', label: 'Edad', role: 'ordinal', categories: catalog(21) },
+      { name: 'G', label: 'Municipio', role: 'geographic', geoLevel: 'municipio', categories: catalog(570) },
+      { name: 'A', label: 'Sexo', role: 'category', categories: catalog(2) },
+    ] } as VariableMetadata;
+    const cells = 'FROM range(21) vs(v) CROSS JOIN range(570) gs(g) CROSS JOIN range(2) aa(a)';
+    const result = await runSynthetic(`SELECT v AS V, g AS G, a AS A, 0 AS B ${cells}`, { ...request, breakdowns: ['A'] }, pyramid);
+    expect(result.rows).toHaveLength(35_973);
+    expect(listTemplates(pyramid)[1].inputs.find((i) => i.name === 'group')!.options.map((o) => o.column)).toContain('G');
+    // The same catalog in a variable that is not a place is still over the limit of a group.
+    const plain = { ...pyramid, columns: pyramid.columns.map((c) => (c.name === 'G' ? { ...c, role: 'category' } : c)) } as VariableMetadata;
+    await expect(runTemplate({ ...request, breakdowns: ['A'] }, plain, vi.fn())).rejects.toMatchObject({
+      response: { code: 'template_too_many_categories', params: { categories: 570, max: 50 } },
+    });
   });
 
   it('returns only the footprint when observed codes exceed an incomplete catalog', async () => {
     const sparseCatalog = { ...census, columns: census.columns.map((c) => c.name === 'G' ? { ...c, categories: catalog(1) } : c) };
     const observe = vi.fn();
     await expect(runSynthetic(`SELECT v AS V, g AS G, a AS A, b AS B
-      FROM range(10) vs(v) CROSS JOIN range(32) gs(g) CROSS JOIN range(2) aa(a) CROSS JOIN range(12) bb(b)`,
+      FROM range(10) vs(v) CROSS JOIN range(130) gs(g) CROSS JOIN range(2) aa(a) CROSS JOIN range(12) bb(b)`,
       request, sparseCatalog, observe)).rejects.toMatchObject({
       status: 400,
-      response: { code: 'template_too_many_cells', params: { cells: 12_870, cap: 10_000 } },
+      response: { code: 'template_too_many_cells', params: { cells: 51_090, cap: 50_000 } },
     });
     expect(observe).toHaveBeenCalledExactlyOnceWith([[expect.any(Array)]]);
   });
@@ -518,7 +535,25 @@ describe('breakdowns over the Census 2000 sample', () => {
   });
 
   it.each([
-    [['SEXO', 'GRUPO_EDAD', 'ACTIVIDAD'], 'template_too_many_breakdowns'],
+    { templateId: 'proportion', conditions: ['HLENGUA'] },
+    { templateId: 'distribution', variable: 'ESCOLARIDAD' },
+    { templateId: 'weighted_mean', measure: 'EDAD' },
+  ])('a third breakdown keeps the figures of the other two in its «Todos» ($templateId)', async (request) => {
+    const age = request.measure ? 'HLENGUA' : 'GRUPO_EDAD';
+    const [two, three] = await Promise.all([
+      run({ ...request, breakdowns: ['SEXO', age] }),
+      run({ ...request, breakdowns: ['SEXO', age, 'ACTIVIDAD'] }),
+    ]);
+    const figures = (rows: ResultRow[]) => rows.map((r) => [r.corte_codigo, r.desagregaciones.SEXO, r.desagregaciones[age], r.num, r.den, r.casos, se(r.ee)].join('|')).sort();
+    const parts = three.rows.filter((r) => r.desagregaciones.ACTIVIDAD !== null);
+    expect(figures(three.rows.filter((r) => r.desagregaciones.ACTIVIDAD === null))).toEqual(figures(two.rows));
+    expect(new Set(parts.map((r) => r.desagregaciones.ACTIVIDAD)).size).toBeGreaterThan(1);
+    const sum = (rows: ResultRow[]) => rows.reduce((n, r) => n + r.num!, 0);
+    expect(sum(parts)).toBeCloseTo(sum(two.rows), 6);
+  });
+
+  it.each([
+    [['SEXO', 'GRUPO_EDAD', 'ACTIVIDAD', 'ESCOLARIDAD'], 'template_too_many_breakdowns'],
     [['EDAD'], 'template_breakdown_unavailable'],
     [['HLENGUA'], 'template_variable_in_two_roles'],
     [['CVE_MUN'], 'template_breakdown_unavailable'],
@@ -528,9 +563,9 @@ describe('breakdowns over the Census 2000 sample', () => {
 
   it('rejects more cells than the limit before running anything', async () => {
     const many = { ...metadata, columns: metadata.columns.map((c) =>
-      ['SEXO', 'ACTIVIDAD'].includes(c.name) ? { ...c, categories: Array.from({ length: 30 }, (_, i) => ({ code: `${i}`, label: `${i}` })) } : c) };
+      ['SEXO', 'ACTIVIDAD', 'GRUPO_EDAD'].includes(c.name) ? { ...c, categories: Array.from({ length: 30 }, (_, i) => ({ code: `${i}`, label: `${i}` })) } : c) };
     await expect(
-      runTemplate({ templateId: 'proportion', conditions: ['HLENGUA'], group: 'CVE_MUN', breakdowns: ['SEXO', 'ACTIVIDAD'] }, many, () => {
+      runTemplate({ templateId: 'proportion', conditions: ['HLENGUA'], group: 'CVE_MUN', breakdowns: ['SEXO', 'ACTIVIDAD', 'GRUPO_EDAD'] }, many, () => {
         throw new Error('must not run');
       }),
     ).rejects.toMatchObject({ response: { code: 'template_too_many_cells' } });

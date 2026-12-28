@@ -1,5 +1,5 @@
 import { MAX_BREAKDOWNS, origin } from './breakdowns.js';
-import type { VariableMetadata, VariableRole } from './template-metadata.js';
+import type { VariableMetadata, VariableMetadataColumn, VariableRole } from './template-metadata.js';
 
 /**
  * The three base templates of the proposal (section 7), written in code for the demo. In the full
@@ -160,12 +160,22 @@ export interface TemplateListing {
   missing: { input: 'variable' | 'conditions'; options: MissingChoice[]; default: MissingChoice } | null;
 }
 
+/**
+ * Whether `column` has more categories than `input` takes. A place has no limit as a group: a map
+ * of every municipality must not depend on whether their catalog is loaded.
+ */
+export function overCategoryLimit(input: InputSpec, column: VariableMetadataColumn): boolean {
+  if (input.maxCategories === undefined) return false;
+  if (input.name === 'group' && column.role === 'geographic') return false;
+  return (column.categories?.length ?? 0) > input.maxCategories;
+}
+
 /** The columns of `metadata` an input can take. */
 export function inputOptions(input: InputSpec, metadata: VariableMetadata): InputOption[] {
   return metadata.columns
     .filter((c) => input.roles.includes(c.role))
     .filter((c) => input.name !== 'breakdowns' || (c.categories?.length ?? 0) > 0)
-    .filter((c) => input.maxCategories === undefined || (c.categories?.length ?? 0) <= input.maxCategories)
+    .filter((c) => !overCategoryLimit(input, c))
     .map((c) => ({
       column: c.name,
       label: c.label,
