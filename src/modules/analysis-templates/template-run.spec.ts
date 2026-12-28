@@ -248,6 +248,62 @@ describe('distribution aggregation and cell preflight', () => {
   });
 });
 
+describe('places the source declares without enough sample', () => {
+  // Municipality 1 has sample; 2 has none and nobody answered V there, but M is known; 3 has the
+  // same code and an answer to V, so it is estimated as any other.
+  const view = `SELECT * FROM (VALUES
+    ('1', '1', 'x', 10, 'm', 2, 'h', '1'), ('1', '2', 'x', 20, 'm', 2, 'h', '2'),
+    ('2', '9', 'x', 30, 'i', 2, 'h', '3'), ('2', NULL, 'x', 40, 'i', 2, 'h', '4'),
+    ('3', '1', 'x', 50, 'i', 2, 'h', '5')) AS t(G, V, S, M, COB, W, H, U)`;
+  const meta: VariableMetadata = {
+    ...metadata,
+    design: 'sample',
+    certainty: { column: 'COB', codes: ['c'], insufficientCodes: ['i'] },
+    columns: [
+      { name: 'G', label: 'Municipio', role: 'geographic' },
+      { name: 'V', label: 'V', role: 'dichotomous', positiveValue: '1', missingCodes: ['9'] },
+      { name: 'S', label: 'S', role: 'category', categories: [{ code: 'x', label: 'X' }] },
+      { name: 'M', label: 'M', role: 'measure' },
+      { name: 'W', label: 'W', role: 'weight' },
+      { name: 'H', label: 'H', role: 'stratum' },
+      { name: 'U', label: 'U', role: 'psu' },
+    ],
+    fileColumns: ['G', 'V', 'S', 'M', 'COB', 'W', 'H', 'U'],
+  };
+  const of = (rows: ResultRow[], cve: string) => rows.filter((r) => !r.es_total && r.cve === cve);
+
+  it.each(['exclude', 'include'] as const)('a proportion there is empty, never 0, with «%s», and the total still counts them', async (missing) => {
+    const { rows } = await runSynthetic(view, { templateId: 'proportion', conditions: ['V'], group: 'G', breakdowns: ['S'], missing }, meta);
+    expect(of(rows, '2')).toHaveLength(2);
+    for (const r of of(rows, '2')) {
+      expect(r).toMatchObject({
+        num: null, den: null, den_total: null, proporcion: null, proporcion_total: null, ee: null, ee_num: null,
+        precision: 'sin información', precision_total: 'sin información', precision_num: 'sin información',
+        motivo: 'municipio sin muestra suficiente',
+      });
+    }
+    expect(of(rows, '3')[0]).toMatchObject({ num: 2, den: 2, precision: 'baja' });
+    expect(rows.find((r) => r.es_total)).toMatchObject({ num: 4, den_total: 10 });
+  });
+
+  it('a distribution keeps the rows of that place, to say so', async () => {
+    const { rows } = await runSynthetic(view, { templateId: 'distribution', variable: 'V', group: 'G' }, meta);
+    expect(of(rows, '2').map((r) => [r.num, r.precision])).toEqual([[null, 'sin información'], [null, 'sin información']]);
+  });
+
+  it('a figure whose variables were answered there is estimated', async () => {
+    const { rows } = await runSynthetic(view, { templateId: 'weighted_mean', measure: 'M', group: 'G' }, meta);
+    expect(of(rows, '2')[0]).toMatchObject({ promedio: 35, precision: 'baja' });
+  });
+
+  it('without the declaration, or grouping by something else, nothing changes', async () => {
+    const plain = { ...meta, certainty: { column: 'COB', codes: ['c'] } };
+    const { rows } = await runSynthetic(view, { templateId: 'proportion', conditions: ['V'], group: 'G' }, plain);
+    expect(of(rows, '2')[0]).toMatchObject({ den: 0, precision: 'sin dato', proporcion_total: 0 });
+    expect(planQueries(planTemplate({ templateId: 'proportion', conditions: ['V'], group: 'S' }, meta)).queries).toHaveLength(5);
+  });
+});
+
 type Expected = Record<string, string>;
 const expected = (name: string): Expected[] =>
   parse(readFileSync(fixture(name), 'utf8'), { columns: true }) as Expected[];
@@ -431,7 +487,7 @@ describe('breakdowns over the Census 2000 sample', () => {
     const at = (sex: string | null, age: 'all' | 'parts') =>
       result.rows.filter((r) => r.desagregaciones.SEXO === sex && (r.desagregaciones.GRUPO_EDAD === null) === (age === 'all'));
     for (const sex of [null, '1', '2']) {
-      expect(at(sex, 'parts').reduce((n, r) => n + r.num, 0)).toBe(at(sex, 'all')[0].num);
+      expect(at(sex, 'parts').reduce((n, r) => n + r.num!, 0)).toBe(at(sex, 'all')[0].num);
       expect(at(sex, 'parts').reduce((n, r) => n + r.den_total!, 0)).toBe(at(sex, 'all')[0].den_total);
     }
   });
@@ -612,10 +668,10 @@ describe('the edition of the analysis', () => {
       const ruled = await runWith({ templateId: 'distribution', variable: 'ESCOLARIDAD' });
       const den = (rows: ResultRow[]) => rows.find((r) => r.es_total)!.den;
       expect(den(ruled.rows)).toBe(await adults());
-      expect(den(ruled.rows)).toBeLessThan(den(plain.rows));
+      expect(den(ruled.rows)).toBeLessThan(den(plain.rows)!);
       // Every category adds up to the universe.
       const totals = ruled.rows.filter((r) => r.es_total);
-      expect(totals.reduce((a, r) => a + r.num, 0)).toBe(den(ruled.rows));
+      expect(totals.reduce((a, r) => a + r.num!, 0)).toBe(den(ruled.rows));
     });
 
     it('as a group, the records outside the rule are «no aplica»', async () => {

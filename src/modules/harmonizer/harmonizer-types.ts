@@ -132,6 +132,8 @@ export interface MappingColumn {
   role: SourceRole | null;
   // Con rol `certainty`: los códigos que marcan un estrato de enumeración completa.
   certaintyCodes: string[];
+  // También con `certainty`: los códigos de los lugares sin muestra suficiente.
+  insufficientCodes: string[];
   // Tipo que sugieren los valores de esta edición, con sus códigos guardados.
   inferredType: ValueType;
   values: ColumnValues;

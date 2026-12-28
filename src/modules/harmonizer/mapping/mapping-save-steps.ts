@@ -28,6 +28,7 @@ export interface SavedMapping {
   missingCodes: string[];
   role: string | null;
   certaintyCodes: string[];
+  insufficientCodes: string[];
 }
 
 export interface ResolvedColumn {
@@ -35,8 +36,9 @@ export interface ResolvedColumn {
   canonicalId: string | null;
   missingCodes: string[];
   role: SourceRole | null;
-  /** Saved only with `role = certainty`; empty otherwise. */
+  /** Both saved only with `role = certainty`; empty otherwise. */
   certaintyCodes: string[];
+  insufficientCodes: string[];
   dataType: ValueType | undefined;
 }
 
@@ -100,6 +102,7 @@ export function resolveChoices(
       missingCodes: normalizeMissingCodes(choice?.missingCodes),
       role: choice?.role ?? null,
       certaintyCodes: choice?.role === 'certainty' ? normalizeCertaintyCodes(choice.certaintyCodes) : [],
+      insufficientCodes: choice?.role === 'certainty' ? normalizeCertaintyCodes(choice.insufficientCodes) : [],
       dataType: choice?.dataType,
     });
   }
@@ -144,7 +147,7 @@ export function mappingChanges(
   savedByColumn: Map<string, SavedMapping>,
 ): MappingChanges {
   const changes: MappingChanges = { toUpdate: [], toDelete: [], toInsert: [] };
-  for (const { column, canonicalId, missingCodes, role, certaintyCodes } of resolved) {
+  for (const { column, canonicalId, missingCodes, role, certaintyCodes, insufficientCodes } of resolved) {
     const existing = savedByColumn.get(column);
     if (canonicalId === null) {
       if (existing) changes.toDelete.push(existing.id);
@@ -156,6 +159,7 @@ export function mappingChanges(
         missingCodes,
         role,
         certaintyCodes,
+        insufficientCodes,
       });
     } else if (existing.canonicalVariableId !== canonicalId) {
       changes.toUpdate.push({
@@ -165,15 +169,17 @@ export function mappingChanges(
           missingCodes,
           role,
           certaintyCodes,
+          insufficientCodes,
           valueMap: {},
         },
       });
     } else if (
       existing.missingCodes.join('\u0000') !== missingCodes.join('\u0000') ||
       existing.role !== role ||
-      existing.certaintyCodes.join('\u0000') !== certaintyCodes.join('\u0000')
+      existing.certaintyCodes.join('\u0000') !== certaintyCodes.join('\u0000') ||
+      existing.insufficientCodes.join('\u0000') !== insufficientCodes.join('\u0000')
     ) {
-      changes.toUpdate.push({ id: existing.id, data: { missingCodes, role, certaintyCodes } });
+      changes.toUpdate.push({ id: existing.id, data: { missingCodes, role, certaintyCodes, insufficientCodes } });
     }
   }
   return changes;

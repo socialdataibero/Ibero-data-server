@@ -351,6 +351,9 @@ model HarmonizerMapping {
   /// With `role = certainty` only: the codes of this column (as in the file, before the
   /// recoding) that mark a completely enumerated stratum. Empty for every other role.
   certaintyCodes      String[] @default([])
+  /// With `role = certainty` only, and optional: the codes of this column (before the recoding)
+  /// of the places the source declares without enough sample. Empty for every other role.
+  insufficientCodes   String[] @default([])
 
   dataset           HarmonizerDataset           @relation(fields: [datasetId], references: [id], onDelete: Cascade)
   canonicalVariable HarmonizerCanonicalVariable @relation(fields: [canonicalVariableId], references: [id], onDelete: Cascade)

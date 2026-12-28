@@ -28,6 +28,8 @@ export interface EditionMapping {
   role: string | null;
   /** With `role = certainty`: the codes (before the recoding) of a completely enumerated stratum. */
   certaintyCodes: string[];
+  /** With `role = certainty`: the codes (before the recoding) of a place without enough sample. */
+  insufficientCodes: string[];
   /** `role` is the canonical's role in analysis (category, measure…), not the sample one. */
   canonicalVariable: {
     name: string;

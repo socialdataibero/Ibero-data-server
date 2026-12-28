@@ -44,4 +44,13 @@ export class MappingChoiceDto {
   @IsArray({ message: 'certaintyCodes must be a list.' })
   @IsString({ each: true, message: 'certaintyCodes can only contain strings.' })
   certaintyCodes?: string[];
+
+  /**
+   * With `role: "certainty"` only, and optional: the codes of the column, as in the file, of the
+   * places the source declares without enough sample. Ignored with any other role.
+   */
+  @IsOptional()
+  @IsArray({ message: 'insufficientCodes must be a list.' })
+  @IsString({ each: true, message: 'insufficientCodes can only contain strings.' })
+  insufficientCodes?: string[];
 }

@@ -32,6 +32,7 @@ const resolved = (
   missingCodes: [],
   role: null,
   certaintyCodes: [],
+  insufficientCodes: [],
   dataType: undefined,
   ...extra,
 });
@@ -180,6 +181,7 @@ describe('mappingChanges', () => {
     missingCodes: [],
     role: null,
     certaintyCodes: [],
+    insufficientCodes: [],
     ...extra,
   });
 
@@ -208,6 +210,7 @@ describe('mappingChanges', () => {
           missingCodes: ['9'],
           role: null,
           certaintyCodes: [],
+          insufficientCodes: [],
         },
       ],
     });
@@ -227,6 +230,7 @@ describe('mappingChanges', () => {
           missingCodes: [],
           role: 'weight',
           certaintyCodes: [],
+          insufficientCodes: [],
           valueMap: {},
         },
       },
@@ -248,10 +252,10 @@ describe('mappingChanges', () => {
       ]),
     );
     expect(out.toUpdate).toEqual([
-      { id: 'm1', data: { missingCodes: ['9', '8'], role: null, certaintyCodes: [] } },
-      { id: 'm2', data: { missingCodes: [], role: 'psu', certaintyCodes: [] } },
+      { id: 'm1', data: { missingCodes: ['9', '8'], role: null, certaintyCodes: [], insufficientCodes: [] } },
+      { id: 'm2', data: { missingCodes: [], role: 'psu', certaintyCodes: [], insufficientCodes: [] } },
       // Same codes in another order are a change: the order is kept as entered.
-      { id: 'm3', data: { missingCodes: ['8', '9'], role: null, certaintyCodes: [] } },
+      { id: 'm3', data: { missingCodes: ['8', '9'], role: null, certaintyCodes: [], insufficientCodes: [] } },
     ]);
   });
 });

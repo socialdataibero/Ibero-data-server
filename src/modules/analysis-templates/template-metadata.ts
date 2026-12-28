@@ -83,7 +83,12 @@ export interface VariableMetadata {
    * Which strata of the edition were enumerated completely: a column of the file and its codes
    * (`editions[].certainty` of the source metadata), or `null` when the edition declares none.
    */
-  certainty: { column: string; codes: string[] } | null;
+  certainty: {
+    column: string;
+    codes: string[];
+    /** Codes of the places the source declares without enough sample. */
+    insufficientCodes?: string[];
+  } | null;
   /**
    * SQL condition that keeps the rows of that edition (`_dataset` and `_year` of a survey view),
    * or `null` when the file has one edition.
@@ -245,7 +250,7 @@ export function templateMetadata(
     editions: metadata.editions.map(editionOf),
     certainty:
       edition.certainty && metadata.columns.some((c) => c.name === edition.certainty!.column)
-        ? { column: edition.certainty.column, codes: edition.certainty.codes }
+        ? edition.certainty
         : null,
     rowFilter: editionRowFilter(metadata, edition),
   };

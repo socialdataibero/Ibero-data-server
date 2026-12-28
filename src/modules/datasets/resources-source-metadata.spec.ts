@@ -67,6 +67,7 @@ async function setup() {
     missingCodes,
     role,
     certaintyCodes: [] as string[],
+    insufficientCodes: [] as string[],
     valueMap: {},
     datasetId: 'ed1',
     dataset: edition,

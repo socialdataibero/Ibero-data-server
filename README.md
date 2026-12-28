@@ -368,7 +368,7 @@ Root:
 - `title` is the survey's name and `source` its short name ([Surveys](#surveys), `shortName`, `null` when not given).
 - `design`, `unit` and `total` are those of the editions when they all share them; otherwise `null` (each edition keeps its own). `total` is the edition's `coverage` ([Upload](#upload)), the place of the total row of an analysis. `unitPlural` is the unit in plural for texts (`personas`, `viviendas`, `hogares`), `null` with `unit`.
 - `editions` lists the editions the data comes from, in the order they are stacked: `{ id, name, year, design, unit, coverage, weight, certainty }`, where `weight` is the column of the file that is that edition's expansion factor (`null` for a census, or when the factor is not among the file's columns). So a survey whose editions have different designs, units or factors is still described: before version 2 it had no metadata at all.
-- `certainty` says which strata of the edition were enumerated completely: `{ column, codes }`, the column with the sample role `certainty` ([Source design](#source-design)) and its codes as they are in the file, that is, after the recoding of the mapping (`{ "column": "COBERTURA", "codes": ["1"] }`). `null` when the edition declares none or the column is not in the file. Copies made before 2026-11-23 do not have it and read as `null`; it is added to the signature only when there are codes, so those copies are not marked stale.
+- `certainty` says which strata of the edition were enumerated completely: `{ column, codes, insufficientCodes? }`, the column with the sample role `certainty` ([Source design](#source-design)) and its codes as they are in the file, that is, after the recoding of the mapping (`{ "column": "COBERTURA", "codes": ["1"] }`). `insufficientCodes` lists the codes of the same column for the places the source declares without enough sample; it is there, and in the signature, only when the edition declares some. `null` when the edition declares none or the column is not in the file. Copies made before 2026-11-23 do not have it and read as `null`; it is added to the signature only when there are codes, so those copies are not marked stale.
 
 Per column, every property but `name` and `type` (the same as `columns`) is left out when it has no value:
 
@@ -510,11 +510,19 @@ How each figure is computed (`w` is the expansion factor, 1 in a census):
 - **Standard error of the ratio** (`ee`, and `ee_total` with `den_total`): Taylor linearization of the ratio `num / den` with the ultimate cluster estimator, by domain, over every row of the file, with the centering rule for strata with one PSU (`analysis/standard-error.ts`, which lists the rules). `0` when the ratio is 0 or 1, `null` when `den` is 0 and when the source is a census or does not declare a `stratum` and a `psu`.
   - **Strata enumerated completely.** When the edition declares them (`editions[].certainty`, from the sample role `certainty`), a stratum where a record has one of its codes, or where every record has a weight of 1, adds nothing to the variance, whatever its number of PSUs. A domain whose whole `den` (or `den_total`, for `ee_total`) comes from such strata has `ee` `null`, as in a census: there is no sampling error to report. Without a declaration no stratum is treated so, not even one with every weight 1 (the 2000 validation cases of the proposal are computed that way). Case: `censo2020_nacional/` (national 2020 sample, 786 municipalities interviewed in full).
 - **Standard error of the count** (`ee_num`, in the units counted; proportion and distribution): the same estimator and the same rules on the total `num` instead of the ratio. `null` without a design and, in a proportion, when the whole population of the domain comes from strata enumerated completely (in a distribution, when its whole `den` does). In a proportion a `num` of 0 has `ee_num` 0 even when `den` is 0. A mean has no `ee_num`.
+- **Last step** (`analysis-templates/final-step.ts`, the only place with these rules). Every row also carries the figure itself, from 0 to 1 in `proporcion` (and `proporcion_total`) or in `promedio`, and for each figure its `cv` (`ee` / |figure|, a fraction; `null` when the figure is 0), its 90% interval `li`–`ls` (figure ± 1.645 × `ee`; a share stays between 0 and 1 and a count is not negative), its `precision` and its `motivo` (Spanish, `''` when there is nothing to say). The same five with `_total` describe the figure over `den_total`, and with `_num` the count `num`; the ones that do not apply are `null`. An `ee` under 1e-12 is 0. `precision` is the first that applies:
+  1. `sin información`: see below.
+  2. `sin dato`: `den` is 0, so there is no figure.
+  3. `sin error de muestreo` (a census, or a domain enumerated completely) or `diseño no declarado` (a sample without stratum and PSU, or with records that lack them): there is no `ee`.
+  4. `baja`: fewer than 30 records behind the figure (`casos`, `casos_total` or `casos_num`).
+  5. `no definida`: the figure is 0, or its `ee` is 0.
+  6. `baja` with a `cv` of 0.30 or more, `moderada` with 0.15 or more, `alta` under 0.15.
+- **Places without information.** When the group is `geographic` and the edition declares `certainty.insufficientCodes`, a place whose records all have one of those codes has no figure for a variable that nobody answered there: `num`, the denominators, the figures and their errors are `null`, never 0, and `precision` is `sin información`. It does not depend on `missing`. If the variable has answers there, it is estimated as in any other place. A distribution keeps the rows of that place. Its records still count in the total row and in wider groups.
 - Each template returns one row per group (when there is one) and a total row (`es_total: true`) computed over the whole file, never by adding up the groups.
 
 Checked against the real validation case of the proposal (Census 2000 sample of Aguascalientes, 87,507 records): `template-run.spec.ts` compares every municipality and the entity, in both "not specified" choices, with the files computed separately in Polars (`test/fixtures/templates/`, whose metadata is version 2 as the harmonizer writes it). For example, the entity's speakers of an indigenous language, excluding "not specified": `num` 1,793, `den` 821,364, `den_total` 940,778, `ee` 0.000424, 148 records with the condition (`casos_num`). The same figures come out of the resource that `demo-plantillas/armonizar.mjs` (workspace) builds through the harmonizer: upload, mapping, catalogs, use in analysis and "use in a dataset", with no hand-written metadata.
 
-The synthetic cases of the second round of templates (`template-fixtures.spec.ts`) check `ee_num` and the three record counts too.
+The synthetic cases of the second round of templates (`template-fixtures.spec.ts`) check every column of the last step too.
 
 The answer:
 
@@ -531,7 +539,7 @@ The answer:
   "value": { "kind": "proportion", "label": "Porcentaje", "unit": null },
   "bases": [{ "id": "own", "label": "Universo propio", "note": "…", "description": "…" }],
   "texts": { "title": "Habla lengua indígena por municipio", "question": "…", "note": "…", "missing": "Se excluyen del total 266 registros…" },
-  "warnings": [{ "code": "few_cases", "message": "…" }, { "code": "low_precision", "base": "own", "message": "…" }],
+  "warnings": [{ "code": "low_precision", "base": "own", "message": "…" }],
   "charts": { "recommended": "barras_horizontales", "compatible": ["barras_horizontales", "lollipop", "tabla"] },
   "rows": [{
     "fuente": "Censo 2000", "edicion": 2000, "indicador": "Habla lengua indígena",
@@ -539,14 +547,15 @@ The answer:
     "nivel": "municipio", "cve": "01001", "nombre": "Aguascalientes", "grupo_codigo": null, "grupo": null,
     "corte_codigo": null, "corte": null,
     "num": 1516, "den": 564153, "den_total": 641132, "ee": 0.000606, "ee_total": 0.000535, "ee_num": 346.27,
-    "casos": 41184, "casos_total": 46894, "casos_num": 110, "es_total": false
+    "casos": 41184, "casos_total": 46894, "casos_num": 110,
+    "proporcion": 0.002687, "cv": 0.2255, "li": 0.00169, "ls": 0.003684, "precision": "moderada", "motivo": "", "…": "…", "es_total": false
   }]
 }
 ```
 
-- The rows use the column names of the proposal's result table (section 3.6), because they are also the CSV the user downloads. Percentages are not stored: the web app computes `num / den`, so switching between the bases of a proportion (`den` or `den_total`) does not ask the server again.
+- The rows use the column names of the proposal's result table (section 3.6), because they are also the CSV the user downloads. They bring the figure, interval and precision of both bases of a proportion, so switching between them does not ask the server again and the web app computes none of it. In a published analysis `ee`, `li` and `ls` of a proportion (and their `_total`) are in percentage points, like `porcentaje`; `cv` stays a fraction.
 - A `geographic` group goes in `nivel`, `cve` and `nombre`; any other group in `grupo_codigo` and `grupo` (`Todos` in the total row), with its empty cells as `notApplicableLabel`. The categories of a distribution go in `corte_codigo` and `corte`.
-- `texts`, `bases` and the `message` of `warnings` are Spanish content copied from the contracts, already filled in. A warning with `base` is only true of that base of a proportion. Warning codes: `census_source`, `precision_not_available`, `different_universes`, `missing_no_effect`, `empty_universe`, `extreme_proportions`, `low_precision` (coefficient of variation over 30%), `few_cases` (a figure based on 1 or 2 records). The last two thresholds are provisional, as in the proposal's preview.
+- `texts`, `bases` and the `message` of `warnings` are Spanish content copied from the contracts, already filled in. A warning with `base` is only true of that base of a proportion. Warning codes: `census_source`, `precision_not_available`, `different_universes`, `missing_no_effect`, `empty_universe`, `extreme_proportions`, `low_precision` (some figure has `precision` `baja`).
 - Errors: `404 template_not_found`, `400 template_no_metadata`, `template_edition_required`, `template_edition_unknown`, `template_input_required`, `template_input_count`, `template_input_unknown`, `template_input_role_mismatch`, `template_too_many_categories`, `template_variable_in_two_roles`, `template_factor_required`, plus `404 resource_not_found` and `404 resource_file_missing`.
 
 ## Public catalog
@@ -753,12 +762,12 @@ In a `sample` edition the mapping can give a column a sample design role (`role`
 | `weight` | Expansion factor: how many units of the population the record stands for. Required in sample editions. |
 | `stratum` | Stratum of the sample design. Optional. |
 | `psu` | Primary sampling unit (UPM). Optional. |
-| `certainty` | Says which strata were enumerated completely, for example the municipalities of the 2020 census interviewed in full with the long questionnaire (`COBERTURA = 1`). It needs `certaintyCodes`: the codes of the column, as in the file and before the recoding, that mark such a stratum. Optional. |
+| `certainty` | Says which strata were enumerated completely, for example the municipalities of the 2020 census interviewed in full with the long questionnaire (`COBERTURA = 1`). It needs `certaintyCodes`: the codes of the column, as in the file and before the recoding, that mark such a stratum. It also takes `insufficientCodes`, optional: the codes of the places the source declares without enough sample. Optional. |
 
 - Saving the mapping of a `sample` edition with no column marked `weight` returns `400 sample_weight_required`.
 - Each role can be in at most one column (`400 source_role_repeated`, `params: { role, columns }`). A column has at most one role.
 - A role needs a mapped column, because unmapped columns are not in the harmonized view (`400 source_role_unmapped`, `params: { column, role }`).
-- A `certainty` column without codes (`certaintyCodes` missing, empty or only blanks) returns `400 certainty_codes_required`, `params: { column }`. The codes are saved trimmed, without repeats; with any other role they are ignored and saved as `[]`. What the templates do with them: [Analysis templates](#analysis-templates), standard error.
+- A `certainty` column without codes (`certaintyCodes` missing, empty or only blanks) returns `400 certainty_codes_required`, `params: { column }`. The codes are saved trimmed, without repeats; with any other role they are ignored and saved as `[]`. `insufficientCodes` is saved the same way and can be empty; a code in both lists returns `400 certainty_codes_repeated`, `params: { column, codes }`. What the templates do with them: [Analysis templates](#analysis-templates), standard error.
 - `census` editions, and editions without a design, take no roles (`400 source_role_not_allowed`, `params: { column, role, design }`).
 - These checks run before anything is saved. The role belongs to the mapping: unmapping the column discards it.
 
@@ -812,7 +821,7 @@ dBase and FoxPro tables (`.dbf`), as INEGI distributes its census microdata, are
 
 ### Mapping
 
-`GET .../mapping` returns each column with `selectedCanonicalId`, `suggested`, `suggestionSource`, `missingCodes` (the saved missing-value codes; `[]` for unsaved columns, suggestions never fill it), `role` (the saved [sample design role](#source-design) or `null`), `certaintyCodes` (its saved codes with the role `certainty`, `[]` otherwise) and `inferredType` (see [Variable types](#variable-types)). `canonicalVariables` lists the survey's canonicals as `{ id, name, dataType }`, where `dataType` is the confirmed type or `null`. For each column, the first of these that applies is used:
+`GET .../mapping` returns each column with `selectedCanonicalId`, `suggested`, `suggestionSource`, `missingCodes` (the saved missing-value codes; `[]` for unsaved columns, suggestions never fill it), `role` (the saved [sample design role](#source-design) or `null`), `certaintyCodes` and `insufficientCodes` (its saved codes with the role `certainty`, `[]` otherwise) and `inferredType` (see [Variable types](#variable-types)). `canonicalVariables` lists the survey's canonicals as `{ id, name, dataType }`, where `dataType` is the confirmed type or `null`. For each column, the first of these that applies is used:
 
 1. **Saved**: the mapping already saved for this edition. No suggestion is shown.
 2. **History** (`suggestionSource: "history"`): a column with exactly the same name was mapped in another edition of the same survey.
@@ -839,9 +848,9 @@ The response also has:
 
 Suggestions are preselected in the response but are not saved until the client sends `PUT`.
 
-`GET .../mapping/saved` returns `{ dataset, columns }`, where each column is `{ column, canonicalId, canonicalName, missingCodes, role, certaintyCodes }`, in header order. It does not read the edition's file.
+`GET .../mapping/saved` returns `{ dataset, columns }`, where each column is `{ column, canonicalId, canonicalName, missingCodes, role, certaintyCodes, insufficientCodes }`, in header order. It does not read the edition's file.
 
-`PUT .../mapping` takes `{ columns: [{ column, choice, newName?, dataType?, missingCodes?, role?, certaintyCodes? }] }` (`role` and `certaintyCodes`: see [Source design](#source-design)):
+`PUT .../mapping` takes `{ columns: [{ column, choice, newName?, dataType?, missingCodes?, role?, certaintyCodes?, insufficientCodes? }] }` (`role` and its codes: see [Source design](#source-design)):
 
 | `choice` | Effect |
 | --- | --- |

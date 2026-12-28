@@ -5,7 +5,10 @@ const row = (over: Partial<ResultRow>): ResultRow => ({
   fuente: 'Censo', edicion: 2020, indicador: 'Habla lengua', criterio: null, nivel: 'entidad',
   cve: '01', nombre: 'Aguascalientes', grupo_codigo: null, grupo: null, corte_codigo: null,
   corte: null, desagregaciones: {}, num: 25, den: 200, den_total: null, ee: null, ee_total: null,
-  ee_num: null, casos: 10, casos_total: null, casos_num: null, es_total: true, ...over,
+  ee_num: null, casos: 10, casos_total: null, casos_num: null,
+  proporcion: null, promedio: null, cv: null, li: null, ls: null, precision: 'sin error de muestreo', motivo: '',
+  proporcion_total: null, cv_total: null, li_total: null, ls_total: null, precision_total: null, motivo_total: null,
+  cv_num: null, li_num: null, ls_num: null, precision_num: null, motivo_num: null, es_total: true, ...over,
 });
 
 const result = (kind: 'proportion' | 'mean', rows: ResultRow[], breakdowns: TemplateResult['dimensions']['breakdowns'] = []) =>
@@ -19,7 +22,7 @@ describe('templateTable', () => {
       row({ desagregaciones: { SEXO: '2' }, num: 0, den: 0, es_total: false }),
     ], [{ column: 'SEXO', label: 'Sexo', categories: [{ code: '2', label: 'Mujer' }] }]));
 
-    expect(t.columns).toEqual(['fuente', 'indicador', 'nivel', 'cve', 'nombre', 'edicion', 'desag_sexo_codigo', 'desag_sexo', 'porcentaje', 'num', 'den', 'casos', 'es_total']);
+    expect(t.columns).toEqual(['fuente', 'indicador', 'nivel', 'cve', 'nombre', 'edicion', 'desag_sexo_codigo', 'desag_sexo', 'porcentaje', 'num', 'den', 'casos', 'precision', 'motivo', 'es_total']);
     expect(t.rows.map((r) => [r.desag_sexo_codigo, r.desag_sexo, r.porcentaje, r.es_total])).toEqual([
       ['*', 'Todos', 12.5, 'sí'], ['2', 'Mujer', 33.33, 'no'], ['2', 'Mujer', null, 'no'],
     ]);
@@ -31,6 +34,14 @@ describe('templateTable', () => {
     const t = templateTable(result('proportion', [row({ den_total: 1000 })]));
     expect(t.rows[0]).toMatchObject({ porcentaje: 12.5, porcentaje_total: 2.5 });
     expect(templateTable(result('proportion', [row({ ee: 0.012 })])).rows[0].ee).toBeCloseTo(1.2);
+  });
+
+  it('scales the interval of a proportion like its error, not its coefficient of variation nor the count', () => {
+    const [saved] = templateTable(result('proportion', [
+      row({ li: 0.1, ls: 0.15, cv: 0.2, li_num: 20, precision: 'moderada', num: null, den: null }),
+    ])).rows;
+    expect(saved).toMatchObject({ li: 10, ls: 15, cv: 0.2, li_num: 20, precision: 'moderada', porcentaje: null });
+    expect(templateTable(result('mean', [row({ li: 4, ls: 5 })])).rows[0]).toMatchObject({ li: 4, ls: 5 });
   });
 
   it('keeps the error of the count in people and the three record counts as integers', () => {

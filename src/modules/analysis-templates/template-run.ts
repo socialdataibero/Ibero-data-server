@@ -9,6 +9,7 @@ import {
 } from '../analysis/standard-error.js';
 import { checkBreakdownCategories, checkCellCount, checkCells, combinations, origin, resolveBreakdowns } from './breakdowns.js';
 import { distributionEstimatesSql } from './distribution-estimates.js';
+import { finalStep, type NoDesign, type Precision } from './final-step.js';
 import {
   columnOf,
   columnWithRole,
@@ -60,8 +61,9 @@ export interface ResultRow {
   corte: string | null;
   /** Category code of each breakdown (by column); `null` is «Todos» and `''` an empty cell. */
   desagregaciones: Record<string, string | null>;
-  num: number;
-  den: number;
+  /** `num` and the denominators are `null` only in a figure «sin información». */
+  num: number | null;
+  den: number | null;
   den_total: number | null;
   ee: number | null;
   ee_total: number | null;
@@ -73,6 +75,28 @@ export interface ResultRow {
   casos_total: number | null;
   /** Those behind `num`; `null` in a mean, where they are `casos`. */
   casos_num: number | null;
+  /** The figure: a share from 0 to 1 (proportion, distribution) or a mean. The other is `null`. */
+  proporcion: number | null;
+  promedio: number | null;
+  /** Coefficient of variation, 90% interval, precision and its reason (`final-step.ts`). */
+  cv: number | null;
+  li: number | null;
+  ls: number | null;
+  precision: Precision;
+  motivo: string;
+  /** The same over the whole population (`den_total`), only in a proportion. */
+  proporcion_total: number | null;
+  cv_total: number | null;
+  li_total: number | null;
+  ls_total: number | null;
+  precision_total: Precision | null;
+  motivo_total: string | null;
+  /** The same of the count `num`; `null` in a mean. */
+  cv_num: number | null;
+  li_num: number | null;
+  ls_num: number | null;
+  precision_num: Precision | null;
+  motivo_num: string | null;
   /** The row of the whole file ("Todo el país"; here, the place in `metadata.total`). */
   es_total: boolean;
 }
@@ -127,11 +151,6 @@ const code = (column: VariableMetadataColumn) => `CAST(${valueSql(column)} AS VA
 const lowerFirst = (s: string) => (/^.[A-ZÁÉÍÓÚÑ0-9_]/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
 const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const count = (n: number) => new Intl.NumberFormat('es-MX').format(n);
-
-/** Provisional thresholds of the interactive preview: cv above 30% is low precision. */
-export const LOW_PRECISION_CV = 0.3;
-/** Provisional: a figure based on fewer records than this is flagged (section 8.2 is pending). */
-export const FEW_CASES = 3;
 
 function bad(code: string, message: string, params?: Record<string, unknown>): never {
   throw new BadRequestException({ code, message, ...(params ? { params } : {}) });
@@ -378,8 +397,48 @@ function isMissingSql(column: VariableMetadataColumn): string {
     : `${matchesCodesSql(valueSql(column), codes)}${rule ? ` AND ${rule}` : ''}`;
 }
 
+/** The variables a plan estimates with (not the ones it is split by). */
+function estimated(plan: Plan): VariableMetadataColumn[] {
+  return [plan.variable, plan.measure, ...plan.conditions].filter((c) => c !== null);
+}
+
+/**
+ * The places without information, when the group is a place and the edition declares which had no
+ * enough sample: one row per group whose records all have one of those codes, with whether each
+ * variable of the estimate has no valid answer there. `null`: there is nothing to look for.
+ */
+function noInformationSql(plan: Plan): string | null {
+  const { certainty } = plan.metadata;
+  if (plan.group?.role !== 'geographic' || !certainty?.insufficientCodes?.length) return null;
+  const key = `COALESCE(CAST(${groupKeySql(plan.group)} AS VARCHAR), '')`;
+  const insufficient = `CAST(${quoteIdent(certainty.column)} AS VARCHAR) IN (${certainty.insufficientCodes.map(lit).join(', ')})`;
+  const empty = estimated(plan).map(
+    (c) => `COUNT(*) FILTER (WHERE ${valueSql(c)} IS NOT NULL${notMissing(c, false)}) = 0`,
+  );
+  return `SELECT ${[key, ...empty].join(', ')} FROM data
+    WHERE ${key} IN (SELECT ${key} FROM data GROUP BY 1 HAVING BOOL_AND(COALESCE(${insufficient}, false)))
+    GROUP BY 1`;
+}
+
+/** Names of the variables without answers, by group code. */
+type NoInformation = Map<string, Set<string>>;
+
 /** The queries to run for a plan, in order (`AnalysisService.runInternalQueries`). */
 export function planQueries(plan: Plan): { sets: RatioSet[]; queries: PlannedQuery[] } {
+  const planned = estimateQueries(plan);
+  const sql = noInformationSql(plan);
+  if (sql) {
+    const names = estimated(plan).map((c) => c.name);
+    planned.queries.push({
+      sql,
+      read: (rows): NoInformation =>
+        new Map(rows.map(([key, ...empty]) => [String(key), new Set(names.filter((_, i) => empty[i] === true))])),
+    });
+  }
+  return planned;
+}
+
+function estimateQueries(plan: Plan): { sets: RatioSet[]; queries: PlannedQuery[] } {
   if (plan.template.id === 'distribution') {
     const v = plan.variable!;
     const domains = plan.group ? [plan.group, ...plan.breakdowns] : plan.breakdowns;
@@ -494,12 +553,12 @@ function readDistribution(plan: Plan, domains: VariableMetadataColumn[], rows: u
   };
 }
 
-const cv = (se: number | null, value: number) =>
-  se === null ? null : value === 0 ? (se > 0 ? Infinity : null) : se / Math.abs(value);
-
 /** Turns the answers of `planQueries(plan)` (in the same order) into the result. */
-export function assembleResult(plan: Plan, answers: unknown[]): TemplateResult {
+export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResult {
   const { metadata, group, template } = plan;
+  const looked = noInformationSql(plan) !== null;
+  const noInformation: NoInformation = looked ? (allAnswers.at(-1) as NoInformation) : new Map();
+  const answers = looked ? allAnswers.slice(0, -1) : allAnswers;
   const estimates = new Map<string, Figure[]>();
   let missingDesign = false;
   let missingCounts: number[];
@@ -555,6 +614,58 @@ export function assembleResult(plan: Plan, answers: unknown[]): TemplateResult {
   };
   const byRow = (a: ResultRow, b: ResultRow) => groupOrder(a) - groupOrder(b) || breakdownOrder(a, b);
 
+  const noDesign: NoDesign | null =
+    metadata.design !== 'sample' ? null : plan.design.stratum === null ? 'undeclared' : missingDesign ? 'incomplete' : null;
+  /** The columns of a row that come from its estimate, through the final step. */
+  const figures = (
+    column: VariableMetadataColumn,
+    groupCode: string | null,
+    e: Figure['estimate'],
+    whole?: Figure['estimate'],
+  ) => {
+    const unknown = groupCode !== null && (noInformation.get(groupCode)?.has(column.name) ?? false);
+    const kind = template.id === 'weighted_mean' ? 'mean' : 'proportion';
+    const shared = { noDesign, noInformation: unknown };
+    const own = finalStep({ kind, num: e.y, den: e.x, se: e.se, cases: e.cases, ...shared });
+    const total = whole
+      ? finalStep({ kind, num: whole.y, den: whole.x, se: whole.se, cases: whole.cases, ...shared })
+      : null;
+    // The count comes with the whole population in a proportion, and with its category otherwise.
+    const counted = whole ?? e;
+    const number = counted.casesY === undefined
+      ? null
+      : finalStep({ kind: 'count', num: counted.y, den: 0, se: counted.seY ?? null, cases: counted.casesY, ...shared });
+    return {
+      num: unknown ? null : e.y,
+      den: unknown ? null : e.x,
+      den_total: unknown ? null : (whole?.x ?? null),
+      ee: own.se,
+      ee_total: total?.se ?? null,
+      ee_num: number?.se ?? null,
+      casos: e.cases,
+      casos_total: whole?.cases ?? null,
+      casos_num: counted.casesY ?? null,
+      proporcion: kind === 'proportion' ? own.value : null,
+      promedio: kind === 'mean' ? own.value : null,
+      cv: own.cv,
+      li: own.li,
+      ls: own.ls,
+      precision: own.precision,
+      motivo: own.motivo,
+      proporcion_total: total?.value ?? null,
+      cv_total: total?.cv ?? null,
+      li_total: total?.li ?? null,
+      ls_total: total?.ls ?? null,
+      precision_total: total?.precision ?? null,
+      motivo_total: total?.motivo ?? null,
+      cv_num: number?.cv ?? null,
+      li_num: number?.li ?? null,
+      ls_num: number?.ls ?? null,
+      precision_num: number?.precision ?? null,
+      motivo_num: number?.motivo ?? null,
+    };
+  };
+
   let rows: ResultRow[] = [];
   let indicator: string;
   // Records of the whole file left out of a mean for having no value of the measure.
@@ -580,15 +691,7 @@ export function assembleResult(plan: Plan, answers: unknown[]): TemplateResult {
         corte_codigo: c.name,
         corte: null,
         desagregaciones,
-        num: o.y,
-        den: o.x,
-        den_total: t?.x ?? null,
-        ee: o.se,
-        ee_total: t?.se ?? null,
-        ee_num: t?.seY ?? null,
-        casos: o.cases,
-        casos_total: t?.cases ?? null,
-        casos_num: t?.casesY ?? null,
+        ...figures(c, groupCode, o, t),
         es_total: groupCode === null,
       });
       const keyOf = (e: Figure) => JSON.stringify([e.groupCode, Object.values(e.desagregaciones)]);
@@ -598,8 +701,8 @@ export function assembleResult(plan: Plan, answers: unknown[]): TemplateResult {
   } else if (template.id === 'weighted_mean') {
     const m = plan.measure!;
     indicator = `${m.label} promedio${m.unit ? ` (${m.unit})` : ''}`;
-    const figures = estimates.get('mean')!;
-    const whole = figures.find((e) => e.groupCode === null && Object.values(e.desagregaciones).every((v) => v === null));
+    const means = estimates.get('mean')!;
+    const whole = means.find((e) => e.groupCode === null && Object.values(e.desagregaciones).every((v) => v === null));
     // With a universe rule, only the records inside it that have no value are "left out".
     const inRule = m.universeRule ? (missingCounts[0] ?? whole?.estimate.rows ?? 0) : (whole?.estimate.rows ?? 0);
     meanExcluded = inRule - (whole?.estimate.cases ?? 0);
@@ -612,18 +715,10 @@ export function assembleResult(plan: Plan, answers: unknown[]): TemplateResult {
       corte_codigo: null,
       corte: null,
       desagregaciones,
-      num: e.y,
-      den: e.x,
-      den_total: null,
-      ee: e.se,
-      ee_total: null,
-      ee_num: e.seY ?? null,
-      casos: e.cases,
-      casos_total: null,
-      casos_num: e.casesY ?? null,
+      ...figures(m, groupCode, e),
       es_total: groupCode === null,
     });
-    rows = figures.map(build).sort(byRow);
+    rows = means.map(build).sort(byRow);
   } else {
     const v = plan.variable!;
     indicator = `${v.label}, ${v.universe ?? 'toda la población'}`;
@@ -636,22 +731,15 @@ export function assembleResult(plan: Plan, answers: unknown[]): TemplateResult {
       corte_codigo: category,
       corte: labelOf(v, category),
       desagregaciones,
-      num: e.y,
-      den: e.x,
-      den_total: null,
-      ee: e.se,
-      ee_total: null,
-      ee_num: e.seY ?? null,
-      casos: e.cases,
-      casos_total: null,
-      casos_num: e.casesY ?? null,
+      ...figures(v, groupCode, e),
       es_total: groupCode === null,
     });
     rows = estimates
       .get('distribution')!
       .map(build)
-      // A group with nobody in the universe of the variable has no distribution.
-      .filter((r) => r.den > 0)
+      // A group with nobody in the universe of the variable has no distribution; a place without
+      // information keeps its rows, to say so.
+      .filter((r) => r.den === null || r.den > 0)
       .sort(
         (a, b) =>
           groupOrder(a) - groupOrder(b) ||
@@ -822,14 +910,9 @@ function warnings(plan: Plan, rows: ResultRow[], missingDesign: boolean): Templa
     });
   }
 
-  const ratio = (num: number, den: number | null) => (den ? num / den : null);
-  const low = (pick: (r: ResultRow) => { se: number | null; value: number | null }) =>
-    rows.some((r) => {
-      const { se, value } = pick(r);
-      const c = value === null ? null : cv(se, value);
-      return c !== null && c > LOW_PRECISION_CV &&
-        (template.id === 'weighted_mean' || (value !== 0 && value !== 1));
-    });
+  const low = (pick: (r: ResultRow) => Precision | null) => rows.some((r) => pick(r) === 'baja');
+  const lowMessage =
+    'Las cifras marcadas tienen precisión baja: en esos grupos la muestra de la fuente es pequeña (coeficiente de variación de 30% o más, o menos de 30 registros).';
 
   if (template.id === 'proportion') {
     const universes = new Set(plan.conditions.map((c) => c.universe ?? ''));
@@ -845,37 +928,26 @@ function warnings(plan: Plan, rows: ResultRow[], missingDesign: boolean): Templa
       out.push({
         code: 'empty_universe',
         base: 'own',
-        message: 'En algunos grupos nadie pertenece al universo de la pregunta: se muestran como «sin población en el universo», no como 0%.',
+        message: 'En algunos grupos nadie pertenece al universo de la pregunta: se muestran como «sin dato», no como 0%.',
       });
     }
     for (const [b, den] of [
-      ['own', (r: ResultRow) => r.den],
+      ['own', (r: ResultRow) => r.den ?? 0],
       ['total', (r: ResultRow) => r.den_total ?? 0],
     ] as const) {
       if (sample && rows.some((r) => !r.es_total && den(r) > 0 && (r.num === 0 || r.num === den(r)))) {
         out.push({
           code: 'extreme_proportions',
           base: b,
-          message: 'En algunos grupos la proporción es 0% o 100%; su precisión no se puede calcular.',
+          message: 'En algunos grupos la proporción es 0% o 100%: su error estándar es 0 y su precisión no está definida.',
         });
       }
-      const se = (r: ResultRow) => (b === 'own' ? r.ee : r.ee_total);
-      if (low((r) => ({ se: se(r), value: ratio(r.num, den(r)) }))) {
-        out.push({ code: 'low_precision', base: b, message: 'Algunas estimaciones tienen precisión baja.' });
+      if (low((r) => (b === 'own' ? r.precision : r.precision_total))) {
+        out.push({ code: 'low_precision', base: b, message: lowMessage });
       }
     }
-  } else if (low((r) => ({ se: r.ee, value: ratio(r.num, r.den) }))) {
-    out.push({
-      code: 'low_precision',
-      message: template.id === 'weighted_mean' ? 'Algunos promedios tienen precisión baja.' : 'Algunas estimaciones tienen precisión baja.',
-    });
-  }
-
-  if (sample && rows.some((r) => r.casos > 0 && r.casos < FEW_CASES)) {
-    out.push({
-      code: 'few_cases',
-      message: 'Algunas cifras se apoyan en uno o dos registros de la muestra: tómalas con cautela.',
-    });
+  } else if (low((r) => r.precision)) {
+    out.push({ code: 'low_precision', message: lowMessage });
   }
   return out;
 }

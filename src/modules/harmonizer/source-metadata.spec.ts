@@ -122,6 +122,20 @@ describe('assertSourceRoles', () => {
     ).toMatchObject({ code: 'source_role_repeated', params: { role: 'weight', columns: ['F1', 'F2'] } });
   });
 
+  it('a code cannot mark both a completely enumerated stratum and a place without enough sample', () => {
+    const choices = (insufficientCodes?: string[]): RoleChoice[] => [
+      { column: 'FAC', mapped: true, role: 'weight' },
+      { column: 'COB', mapped: true, role: 'certainty', certaintyCodes: ['1', '2'], insufficientCodes },
+    ];
+    expect(() => assertSourceRoles('sample', choices())).not.toThrow();
+    expect(() => assertSourceRoles('sample', choices(['3']))).not.toThrow();
+    expect(() => assertSourceRoles('sample', choices([' 2 ', '3']))).toThrow(
+      expect.objectContaining({
+        response: expect.objectContaining({ code: 'certainty_codes_repeated', params: { column: 'COB', codes: ['2'] } }),
+      }),
+    );
+  });
+
   it('a certainty column needs the codes of a completely enumerated stratum', () => {
     const cert = (codes?: string[]): RoleChoice => ({ column: 'COB', mapped: true, role: 'certainty', certaintyCodes: codes });
     for (const codes of [undefined, [], [' ', '']]) {
@@ -232,17 +246,17 @@ describe('saveMapping with roles', () => {
   it('a saved role that changes is updated', async () => {
     const { service, prisma } = makeService('sample');
     prisma.harmonizerMapping.findMany.mockResolvedValueOnce([
-      { id: 'm-fac', sourceColumn: 'FAC', canonicalVariableId: 'v-fac', missingCodes: [], role: null, certaintyCodes: [], valueMap: {} },
-      { id: 'm-est', sourceColumn: 'EST', canonicalVariableId: 'v-est', missingCodes: [], role: 'weight', certaintyCodes: [], valueMap: {} },
+      { id: 'm-fac', sourceColumn: 'FAC', canonicalVariableId: 'v-fac', missingCodes: [], role: null, certaintyCodes: [], insufficientCodes: [], valueMap: {} },
+      { id: 'm-est', sourceColumn: 'EST', canonicalVariableId: 'v-est', missingCodes: [], role: 'weight', certaintyCodes: [], insufficientCodes: [], valueMap: {} },
     ]);
     await service.saveMapping('d1', { columns: columns({ FAC: 'weight', EST: 'stratum' }) });
     expect(prisma.harmonizerMapping.update).toHaveBeenCalledWith({
       where: { id: 'm-fac' },
-      data: { missingCodes: [], role: 'weight', certaintyCodes: [] },
+      data: { missingCodes: [], role: 'weight', certaintyCodes: [], insufficientCodes: [] },
     });
     expect(prisma.harmonizerMapping.update).toHaveBeenCalledWith({
       where: { id: 'm-est' },
-      data: { missingCodes: [], role: 'stratum', certaintyCodes: [] },
+      data: { missingCodes: [], role: 'stratum', certaintyCodes: [], insufficientCodes: [] },
     });
   });
 });
@@ -323,6 +337,10 @@ describe('buildSourceMetadata', () => {
     expect(meta?.columns.find((c) => c.name === 'COB')?.role).toBeUndefined();
     const one = build([edition('e1', [col('FAC', [], 'weight'), cob])], ['FAC', 'COB']);
     expect(one?.columns.find((c) => c.name === 'COB')?.role).toBe('certainty');
+    // The places without enough sample go with it, and only when some are declared.
+    const both = build([edition('e1', [col('FAC', [], 'weight'), { ...cob, insufficientCodes: ['I'] }])], ['FAC', 'COB']);
+    expect(both?.editions[0].certainty).toEqual({ column: 'COB', codes: ['C'], insufficientCodes: ['I'] });
+    expect(parseSourceMetadata(structuredClone(both))?.editions[0].certainty).toEqual(both?.editions[0].certainty);
     // Not in the file (left out of the view): no certainty.
     expect(build([edition('e1', [col('FAC', [], 'weight'), cob])], ['FAC'])?.editions[0].certainty).toBeNull();
     expect(parseSourceMetadata(structuredClone(one))?.editions[0].certainty).toEqual({ column: 'COB', codes: ['C'] });

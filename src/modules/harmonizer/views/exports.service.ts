@@ -87,6 +87,22 @@ export interface ExportEdition {
   roles: Map<string, string>;
   /** De la canónica con rol `certainty`: sus códigos como quedan en el archivo (recodificados). */
   certaintyCodes: Map<string, string[]>;
+  /** Lo mismo con los de los lugares sin muestra suficiente. */
+  insufficientCodes: Map<string, string[]>;
+}
+
+/** Los códigos de cobertura de la canónica con rol `certainty`, como quedan en el archivo. */
+function recodedCodes(
+  mappings: EditionMapping[],
+  list: 'certaintyCodes' | 'insufficientCodes',
+): Map<string, string[]> {
+  return new Map(
+    mappings.flatMap((m) => {
+      if (m.role !== 'certainty' || m[list].length === 0) return [];
+      const recoded = toValueMap(m.valueMap);
+      return [[m.canonicalVariable.name, [...new Set(m[list].map((c) => recoded.get(c) ?? c))]] as const];
+    }),
+  );
 }
 
 /**
@@ -118,6 +134,9 @@ function metadataEdition(
         role: edition.roles.get(c.canon) ?? null,
         ...(edition.certaintyCodes.has(c.canon)
           ? { certaintyCodes: edition.certaintyCodes.get(c.canon) }
+          : {}),
+        ...(edition.insufficientCodes.has(c.canon)
+          ? { insufficientCodes: edition.insufficientCodes.get(c.canon) }
           : {}),
       };
     }),
@@ -380,14 +399,8 @@ export class ExportsService {
           m.role ? [[m.canonicalVariable.name, m.role] as const] : [],
         ),
       ),
-      certaintyCodes: new Map(
-        used.flatMap((m) => {
-          if (m.role !== 'certainty' || m.certaintyCodes.length === 0) return [];
-          const recoded = toValueMap(m.valueMap);
-          const codes = [...new Set(m.certaintyCodes.map((c) => recoded.get(c) ?? c))];
-          return [[m.canonicalVariable.name, codes] as const];
-        }),
-      ),
+      certaintyCodes: recodedCodes(used, 'certaintyCodes'),
+      insufficientCodes: recodedCodes(used, 'insufficientCodes'),
       columns: editionColumns(dataset, used, dictionary),
     };
   }
@@ -529,6 +542,7 @@ export class ExportsService {
             m.role,
             // Only when there are some, so resources saved before they existed are not stale.
             ...(m.certaintyCodes.length > 0 ? [m.certaintyCodes] : []),
+            ...(m.insufficientCodes.length > 0 ? [['insufficient', ...m.insufficientCodes]] : []),
             ...(needsFallback(m) && newlyRetained.get(e.id)?.has(m.canonicalVariable.name)
               ? ['retained-missing-codes']
               : []),

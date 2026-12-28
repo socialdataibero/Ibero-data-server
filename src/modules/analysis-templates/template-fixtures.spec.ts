@@ -19,7 +19,13 @@ import { runTemplate, type ResultRow, type TemplateRequest } from './template-ru
  * - `it.todo`: there is nothing to compare yet.
  */
 type Expected = Record<string, string>;
-type Field = 'num' | 'den' | 'den_total' | 'ee' | 'ee_total' | 'ee_num' | 'casos' | 'casos_total' | 'casos_num';
+/** The columns of a result that come from its estimate; an expected file has those of its template. */
+const NUMBERS = [
+  'num', 'den', 'den_total', 'ee', 'ee_total', 'ee_num', 'casos', 'casos_total', 'casos_num',
+  'proporcion', 'promedio', 'cv', 'li', 'ls', 'proporcion_total', 'cv_total', 'li_total', 'ls_total',
+  'cv_num', 'li_num', 'ls_num',
+] as const;
+const TEXTS = ['precision', 'motivo', 'precision_total', 'motivo_total', 'precision_num', 'motivo_num'] as const;
 
 const fixture = (path: string) =>
   fileURLToPath(new URL(`../../../test/fixtures/templates/${path}`, import.meta.url));
@@ -45,16 +51,26 @@ async function run(name: string, request: TemplateRequest): Promise<ResultRow[]>
   return result.rows;
 }
 
-/** Rows by place (and category): the same ones on both sides, each with the same figures. */
-function expectSame(rows: ResultRow[], expected: Expected[], fields: Field[]) {
+/** Rows by place (and category): the same ones on both sides, equal in every column of the file. */
+function expectSame(rows: ResultRow[], expected: Expected[]) {
+  const numbers = NUMBERS.filter((f) => expected[0][f] !== undefined);
+  const texts = TEXTS.filter((f) => expected[0][f] !== undefined);
+  expect(numbers.length).toBeGreaterThanOrEqual(8);
+  expect(texts.length).toBeGreaterThanOrEqual(2);
   const actual = rows.map((r) => [
     `${r.es_total ? '00' : r.cve}|${expected[0].corte_codigo === undefined ? '' : r.corte_codigo}`,
-    // The expected files are rounded to 8 decimals or more.
-    Object.fromEntries(fields.map((f) => [f, r[f] === null ? null : expect.closeTo(r[f], 6)])),
+    {
+      // The expected files are rounded to 8 decimals or more.
+      ...Object.fromEntries(numbers.map((f) => [f, r[f] === null ? null : expect.closeTo(r[f], 6)])),
+      ...Object.fromEntries(texts.map((f) => [f, r[f]])),
+    },
   ]);
   const wanted = expected.map((r) => [
     `${r.cve}|${r.corte_codigo ?? ''}`,
-    Object.fromEntries(fields.map((f) => [f, r[f] === '' ? null : Number(r[f])])),
+    {
+      ...Object.fromEntries(numbers.map((f) => [f, r[f] === '' ? null : Number(r[f])])),
+      ...Object.fromEntries(texts.map((f) => [f, r[f]])),
+    },
   ]);
   expect(wanted.map(([key]) => key).sort()).toEqual(actual.map(([key]) => key).sort());
   expect(Object.fromEntries(wanted)).toEqual(Object.fromEntries(actual));
@@ -82,11 +98,9 @@ describe('second-round fixtures', () => {
           (r) => r.escenario === escenario && r.criterio.startsWith(criterion)),
       });
 
-      it('estimates, errors and records', async () => {
+      it('every column of the expected file', async () => {
         const { rows, expected } = await load();
-        expectSame(rows, expected, [
-          'num', 'den', 'den_total', 'ee', 'ee_total', 'ee_num', 'casos', 'casos_total', 'casos_num',
-        ]);
+        expectSame(rows, expected);
       });
     });
 
@@ -96,33 +110,34 @@ describe('second-round fixtures', () => {
         expected: expectedRows('distribucion_v2/distribucion_v2_esperado.csv', (r) => r.escenario === escenario),
       });
 
-      it('estimates, errors and records', async () => {
+      it('every column of the expected file', async () => {
         const { rows, expected } = await load();
-        expectSame(rows, expected, ['num', 'den', 'ee', 'ee_num', 'casos', 'casos_num']);
+        expectSame(rows, expected);
       });
     });
   });
 
-  it('weighted mean of EDAD: estimates, errors and casos', async () => {
+  it('weighted mean of EDAD: every column of the expected file', async () => {
     const rows = await run('promedio_ponderado_v2', { templateId: 'weighted_mean', measure: 'EDAD', group: 'ENT' });
-    expectSame(rows, expectedRows('promedio_ponderado_v2/promedio_ponderado_v2_esperado.csv'), ['num', 'den', 'ee', 'casos']);
+    expectSame(rows, expectedRows('promedio_ponderado_v2/promedio_ponderado_v2_esperado.csv'));
   });
 
   describe.each(['2010', '2020'])('proportion of HLI in the %s edition of a file with three', (year) => {
     const load = async () => ({
       rows: await run('por_edicion', { templateId: 'proportion', conditions: ['HLI'], group: 'ENT', edition: `censo${year}` }),
       expected: expectedRows('por_edicion/por_edicion_proporcion_esperado.csv',
-        (r) => r.escenario === 'dos_ediciones' && r.variable === 'HLI' && r.edicion === year),
+        (r) => r.escenario === 'dos_ediciones' && r.variable === 'HLI' && r.edicion === year)
+        // This file says «en el denominador» of a count; the contract and the other files, «en el conteo».
+        .map((r) => ({ ...r, motivo_num: r.motivo_num.replace('en el denominador', 'en el conteo') })),
     });
 
-    it('estimates, errors and records', async () => {
+    it('every column of the expected file', async () => {
       const { rows, expected } = await load();
-      expectSame(rows, expected, ['num', 'den', 'ee', 'ee_num', 'casos', 'casos_num']);
+      expectSame(rows, expected);
     });
   });
 
   describe('pending', () => {
-    it.todo('ticket 1: cv, li, ls, precision and motivo of proportion (each base and the count), distribution and mean');
     it.todo('ticket 5: proportion «De 60 años y más» (a range of EDAD) of proporcion_v3');
     it.todo('ticket 8: primeros_n_v2');
     it.todo('ticket 9: razon (ticket 5: its ranges; ticket 6: person 32; ticket 7: persons 21, 23 and 30)');

@@ -8,11 +8,17 @@ export interface TemplateTable {
 }
 
 const TEXT_COLUMNS = ['fuente', 'indicador', 'criterio', 'nivel', 'cve', 'nombre', 'grupo_codigo', 'grupo', 'corte_codigo', 'corte'] as const;
-const NUMBER_COLUMNS = ['num', 'den', 'den_total', 'ee', 'ee_total', 'ee_num'] as const;
+const NUMBER_COLUMNS = [
+  'num', 'den', 'den_total', 'ee', 'ee_total', 'ee_num',
+  'cv', 'li', 'ls', 'cv_total', 'li_total', 'ls_total', 'cv_num', 'li_num', 'ls_num',
+] as const;
+/** In a proportion these go in percentage points, like the percentage next to them. */
+const SCALED = new Set<string>(['ee', 'ee_total', 'li', 'ls', 'li_total', 'ls_total']);
+const PRECISION_COLUMNS = ['precision', 'motivo', 'precision_total', 'motivo_total', 'precision_num', 'motivo_num'] as const;
 const CASE_COLUMNS = ['casos', 'casos_total', 'casos_num'] as const;
 
-function share(num: number, den: number | null, scale: number): number | null {
-  if (den === null || den === 0) return null;
+function share(num: number | null, den: number | null, scale: number): number | null {
+  if (num === null || den === null || den === 0) return null;
   return Math.round((num / den) * scale * 100) / 100;
 }
 
@@ -20,13 +26,15 @@ function share(num: number, den: number | null, scale: number): number | null {
  * The table a published template result is saved as: the same columns as the CSV download (one
  * code and label column per breakdown, `*` and `Todos` for its total) plus the value itself, so the analysis reads
  * on its own without the template (a percentage for proportions, the mean for means; standard
- * errors of proportions in percentage points, that of the count in the units counted).
+ * errors and intervals of proportions in percentage points, those of the count in the units
+ * counted).
  */
 export function templateTable(result: TemplateResult): TemplateTable {
   const has = (c: keyof ResultRow) => result.rows.some((r) => r[c] !== null);
   const text = TEXT_COLUMNS.filter(has);
   const numbers = NUMBER_COLUMNS.filter(has);
   const cases = CASE_COLUMNS.filter(has);
+  const precision = PRECISION_COLUMNS.filter(has);
   const breakdowns = result.dimensions.breakdowns ?? [];
   const proportion = result.value.kind === 'proportion';
   const valueColumn = proportion ? 'porcentaje' : 'promedio';
@@ -40,6 +48,7 @@ export function templateTable(result: TemplateResult): TemplateTable {
     ...(withTotal ? ['porcentaje_total'] : []),
     ...numbers,
     ...cases,
+    ...precision,
     'es_total',
   ];
   const types: Record<string, ParquetColumnType> = { edicion: 'BIGINT', [valueColumn]: 'DOUBLE' };
@@ -61,11 +70,11 @@ export function templateTable(result: TemplateResult): TemplateTable {
     row[valueColumn] = share(r.num, r.den, proportion ? 100 : 1);
     if (withTotal) row.porcentaje_total = share(r.num, r.den_total, 100);
     for (const c of numbers) {
-      // Errors in percentage points, like the percentage next to them.
-      const scaled = proportion && (c === 'ee' || c === 'ee_total');
+      const scaled = proportion && SCALED.has(c);
       row[c] = scaled && r[c] !== null ? (r[c] as number) * 100 : r[c];
     }
     for (const c of cases) row[c] = r[c];
+    for (const c of precision) row[c] = r[c];
     row.es_total = r.es_total ? 'sí' : 'no';
     return row;
   });

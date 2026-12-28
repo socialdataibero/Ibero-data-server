@@ -50,6 +50,8 @@ export interface RoleChoice {
   role?: string | null;
   /** Codes of a `certainty` column that mark a completely enumerated stratum. */
   certaintyCodes?: string[];
+  /** Codes of a `certainty` column that mark a place without enough sample. */
+  insufficientCodes?: string[];
 }
 
 /**
@@ -58,7 +60,8 @@ export interface RoleChoice {
  * - A role needs a mapped column: unmapped columns are not in the harmonized view.
  * - At most one column per role.
  * - A sample edition needs a column marked as `weight`.
- * - A `certainty` column needs at least one code that marks a completely enumerated stratum.
+ * - A `certainty` column needs at least one code that marks a completely enumerated stratum, and
+ *   none of them can also mark a place without enough sample.
  */
 export function assertSourceRoles(design: string | null, choices: RoleChoice[]): void {
   const withRole = choices.filter((c) => c.role);
@@ -104,10 +107,19 @@ export function assertSourceRoles(design: string | null, choices: RoleChoice[]):
       params: { column: certainty.column },
     });
   }
+  const insufficient = new Set(normalizeCertaintyCodes(certainty?.insufficientCodes));
+  const repeated = normalizeCertaintyCodes(certainty?.certaintyCodes).filter((c) => insufficient.has(c));
+  if (certainty && repeated.length > 0) {
+    throw new BadRequestException({
+      code: 'certainty_codes_repeated',
+      message: `Column "${certainty.column}" has codes that mark both a completely enumerated stratum and a place without enough sample: ${repeated.join(', ')}.`,
+      params: { column: certainty.column, codes: repeated },
+    });
+  }
 }
 
 /**
- * The codes of a `certainty` column as they are saved: trimmed, without blanks or repeats, in
+ * The codes of a `certainty` column (either list) as they are saved: trimmed, without blanks or repeats, in
  * the order given. Any other role saves none.
  */
 export function normalizeCertaintyCodes(codes: string[] | undefined | null): string[] {
@@ -188,6 +200,11 @@ export interface SourceMetadataEdition {
 export interface EditionCertainty {
   column: string;
   codes: string[];
+  /**
+   * Codes of the same column for the places the source declares without enough sample; absent
+   * when none are declared. The templates give no figure there for a variable without answers.
+   */
+  insufficientCodes?: string[];
 }
 
 /** The harmonized view a resource was made from, and a signature of what defined it. */
@@ -283,6 +300,8 @@ export interface MetadataEdition {
     role: string | null;
     /** With `role = certainty`: its codes as they are in the file (after the recoding). */
     certaintyCodes?: string[];
+    /** With `role = certainty`: the codes of the places without enough sample, as in the file. */
+    insufficientCodes?: string[];
   }[];
 }
 
@@ -384,7 +403,11 @@ export function buildSourceMetadata(input: MetadataInput): SourceMetadata | null
         ...(Object.keys(missingCodes).length > 0 ? { missingCodes } : {}),
         certainty:
           certain && (certain.certaintyCodes?.length ?? 0) > 0
-            ? { column: certain.canon, codes: certain.certaintyCodes! }
+            ? {
+                column: certain.canon,
+                codes: certain.certaintyCodes!,
+                ...(certain.insufficientCodes?.length ? { insufficientCodes: certain.insufficientCodes } : {}),
+              }
             : null,
       };
     }),
@@ -587,7 +610,13 @@ function readEdition(e: unknown): SourceMetadataEdition | null {
 
 function readCertainty(v: unknown): EditionCertainty | null {
   if (!isRecord(v) || !isText(v.column) || !isStringList(v.codes) || v.codes.length === 0) return null;
-  return { column: v.column, codes: v.codes };
+  return {
+    column: v.column,
+    codes: v.codes,
+    ...(isStringList(v.insufficientCodes) && v.insufficientCodes.length > 0
+      ? { insufficientCodes: v.insufficientCodes }
+      : {}),
+  };
 }
 
 function readOrigin(o: unknown): SourceOrigin | null {

@@ -131,6 +131,7 @@ export class MappingService {
           missingCodes: m.missingCodes,
           role: m.role,
           certaintyCodes: m.certaintyCodes,
+          insufficientCodes: m.insufficientCodes,
         })),
     };
   }
@@ -210,6 +211,9 @@ export class MappingService {
     const savedCertaintyByColumn = new Map(
       saved.map((m) => [m.sourceColumn, m.certaintyCodes]),
     );
+    const savedInsufficientByColumn = new Map(
+      saved.map((m) => [m.sourceColumn, m.insufficientCodes]),
+    );
     const historicalByColumn = new Map<string, string>();
     for (const m of historical) {
       if (!historicalByColumn.has(m.sourceColumn))
@@ -287,6 +291,7 @@ export class MappingService {
         missingCodes: [] as string[],
         role: null as SourceRole | null,
         certaintyCodes: [] as string[],
+        insufficientCodes: [] as string[],
         inferredType,
         values,
         codebook,
@@ -301,6 +306,7 @@ export class MappingService {
           missingCodes: savedCodesByColumn.get(name) ?? [],
           role: savedRoleByColumn.get(name) ?? null,
           certaintyCodes: savedCertaintyByColumn.get(name) ?? [],
+          insufficientCodes: savedInsufficientByColumn.get(name) ?? [],
         };
       }
       const suggested = suggestion(name, info);
@@ -373,6 +379,7 @@ export class MappingService {
           mapped: !!choice && isMappedChoice(choice),
           role: choice?.role,
           certaintyCodes: choice?.certaintyCodes,
+          insufficientCodes: choice?.insufficientCodes,
         };
       }),
     );
