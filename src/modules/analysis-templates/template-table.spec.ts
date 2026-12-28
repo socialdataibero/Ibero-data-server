@@ -5,7 +5,7 @@ const row = (over: Partial<ResultRow>): ResultRow => ({
   fuente: 'Censo', edicion: 2020, indicador: 'Habla lengua', criterio: null, nivel: 'entidad',
   cve: '01', nombre: 'Aguascalientes', grupo_codigo: null, grupo: null, corte_codigo: null,
   corte: null, desagregaciones: {}, num: 25, den: 200, den_total: null, ee: null, ee_total: null,
-  casos: 10, es_total: true, ...over,
+  ee_num: null, casos: 10, casos_total: null, casos_num: null, es_total: true, ...over,
 });
 
 const result = (kind: 'proportion' | 'mean', rows: ResultRow[], breakdowns: TemplateResult['dimensions']['breakdowns'] = []) =>
@@ -31,5 +31,11 @@ describe('templateTable', () => {
     const t = templateTable(result('proportion', [row({ den_total: 1000 })]));
     expect(t.rows[0]).toMatchObject({ porcentaje: 12.5, porcentaje_total: 2.5 });
     expect(templateTable(result('proportion', [row({ ee: 0.012 })])).rows[0].ee).toBeCloseTo(1.2);
+  });
+
+  it('keeps the error of the count in people and the three record counts as integers', () => {
+    const t = templateTable(result('proportion', [row({ ee_num: 5.5, casos_total: 40, casos_num: 3 })]));
+    expect(t.rows[0]).toMatchObject({ ee_num: 5.5, casos: 10, casos_total: 40, casos_num: 3 });
+    expect(t.types).toMatchObject({ ee_num: 'DOUBLE', casos: 'BIGINT', casos_total: 'BIGINT', casos_num: 'BIGINT' });
   });
 });

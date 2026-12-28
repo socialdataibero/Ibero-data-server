@@ -65,7 +65,14 @@ export interface ResultRow {
   den_total: number | null;
   ee: number | null;
   ee_total: number | null;
+  /** Standard error of `num`, in the units counted; `null` in a mean. */
+  ee_num: number | null;
+  /** Records of the sample behind `den`: how much data the figure rests on. */
   casos: number;
+  /** Those behind `den_total`. */
+  casos_total: number | null;
+  /** Those behind `num`; `null` in a mean, where they are `casos`. */
+  casos_num: number | null;
   /** The row of the whole file ("Todo el país"; here, the place in `metadata.total`). */
   es_total: boolean;
 }
@@ -344,8 +351,9 @@ function ratioSetsOf(plan: Plan, split: VariableMetadataColumn[]): RatioSet[] {
       const y = `${rule ? `${rule} AND ` : ''}${code(c)} = ${lit(c.positiveValue!)}${notMissing(c, false)}`;
       const den = `${inUniverse(c)}${notMissing(c, plan.include)}`;
       return [
-        both(`own:${c.name}`, { source: 'data', y, x: den, cases: y }),
-        both(`total:${c.name}`, { source: 'data', y, x: 'true', cases: y }),
+        both(`own:${c.name}`, { source: 'data', y, x: den, cases: den }),
+        // The count does not depend on the universe, so its error comes with the whole population.
+        both(`total:${c.name}`, { source: 'data', y, x: 'true', cases: 'true', total: true }),
       ];
     });
   }
@@ -419,7 +427,7 @@ export function planQueries(plan: Plan): { sets: RatioSet[]; queries: PlannedQue
 
 /** One estimate with what its domain keys mean. */
 interface Figure {
-  estimate: Pick<RatioEstimate, 'y' | 'x' | 'cases' | 'se'> & { rows?: number };
+  estimate: Pick<RatioEstimate, 'y' | 'x' | 'cases' | 'se' | 'casesY' | 'seY'> & { rows?: number };
   groupCode: string | null;
   desagregaciones: Record<string, string | null>;
   /** The category of a distribution. */
@@ -464,9 +472,16 @@ function readDistribution(plan: Plan, domains: VariableMetadataColumn[], rows: u
     const keys = domains.map((_, i) =>
       rollupMask & (1 << (domains.length - i - 1)) ? null : String(values[i]),
     );
-    const [category, y, x, cases, se] = values.slice(domains.length);
+    const [category, y, x, cases, se, casesY, seY] = values.slice(domains.length);
     figures.push({
-      estimate: { y: Number(y), x: Number(x), cases: Number(cases), se: se === null ? null : Number(se) },
+      estimate: {
+        y: Number(y),
+        x: Number(x),
+        cases: Number(cases),
+        se: se === null ? null : Number(se),
+        casesY: Number(casesY),
+        seY: seY === null ? null : Number(seY),
+      },
       groupCode: groupKeys ? keys[0] : null,
       desagregaciones: Object.fromEntries(plan.breakdowns.map((c, i) => [c.name, keys[i + groupKeys]])),
       category: String(category),
@@ -570,7 +585,10 @@ export function assembleResult(plan: Plan, answers: unknown[]): TemplateResult {
         den_total: t?.x ?? null,
         ee: o.se,
         ee_total: t?.se ?? null,
+        ee_num: t?.seY ?? null,
         casos: o.cases,
+        casos_total: t?.cases ?? null,
+        casos_num: t?.casesY ?? null,
         es_total: groupCode === null,
       });
       const keyOf = (e: Figure) => JSON.stringify([e.groupCode, Object.values(e.desagregaciones)]);
@@ -599,7 +617,10 @@ export function assembleResult(plan: Plan, answers: unknown[]): TemplateResult {
       den_total: null,
       ee: e.se,
       ee_total: null,
+      ee_num: e.seY ?? null,
       casos: e.cases,
+      casos_total: null,
+      casos_num: e.casesY ?? null,
       es_total: groupCode === null,
     });
     rows = figures.map(build).sort(byRow);
@@ -620,7 +641,10 @@ export function assembleResult(plan: Plan, answers: unknown[]): TemplateResult {
       den_total: null,
       ee: e.se,
       ee_total: null,
+      ee_num: e.seY ?? null,
       casos: e.cases,
+      casos_total: null,
+      casos_num: e.casesY ?? null,
       es_total: groupCode === null,
     });
     rows = estimates

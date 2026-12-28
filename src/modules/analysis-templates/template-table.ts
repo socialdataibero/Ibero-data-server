@@ -8,7 +8,8 @@ export interface TemplateTable {
 }
 
 const TEXT_COLUMNS = ['fuente', 'indicador', 'criterio', 'nivel', 'cve', 'nombre', 'grupo_codigo', 'grupo', 'corte_codigo', 'corte'] as const;
-const NUMBER_COLUMNS = ['num', 'den', 'den_total', 'ee', 'ee_total'] as const;
+const NUMBER_COLUMNS = ['num', 'den', 'den_total', 'ee', 'ee_total', 'ee_num'] as const;
+const CASE_COLUMNS = ['casos', 'casos_total', 'casos_num'] as const;
 
 function share(num: number, den: number | null, scale: number): number | null {
   if (den === null || den === 0) return null;
@@ -19,12 +20,13 @@ function share(num: number, den: number | null, scale: number): number | null {
  * The table a published template result is saved as: the same columns as the CSV download (one
  * code and label column per breakdown, `*` and `Todos` for its total) plus the value itself, so the analysis reads
  * on its own without the template (a percentage for proportions, the mean for means; standard
- * errors of proportions in percentage points).
+ * errors of proportions in percentage points, that of the count in the units counted).
  */
 export function templateTable(result: TemplateResult): TemplateTable {
   const has = (c: keyof ResultRow) => result.rows.some((r) => r[c] !== null);
   const text = TEXT_COLUMNS.filter(has);
   const numbers = NUMBER_COLUMNS.filter(has);
+  const cases = CASE_COLUMNS.filter(has);
   const breakdowns = result.dimensions.breakdowns ?? [];
   const proportion = result.value.kind === 'proportion';
   const valueColumn = proportion ? 'porcentaje' : 'promedio';
@@ -37,12 +39,13 @@ export function templateTable(result: TemplateResult): TemplateTable {
     valueColumn,
     ...(withTotal ? ['porcentaje_total'] : []),
     ...numbers,
-    'casos',
+    ...cases,
     'es_total',
   ];
-  const types: Record<string, ParquetColumnType> = { edicion: 'BIGINT', casos: 'BIGINT', [valueColumn]: 'DOUBLE' };
+  const types: Record<string, ParquetColumnType> = { edicion: 'BIGINT', [valueColumn]: 'DOUBLE' };
   if (withTotal) types.porcentaje_total = 'DOUBLE';
   for (const c of numbers) types[c] = 'DOUBLE';
+  for (const c of cases) types[c] = 'BIGINT';
 
   const rows = result.rows.map((r) => {
     const row: Record<string, unknown> = {};
@@ -62,7 +65,7 @@ export function templateTable(result: TemplateResult): TemplateTable {
       const scaled = proportion && (c === 'ee' || c === 'ee_total');
       row[c] = scaled && r[c] !== null ? (r[c] as number) * 100 : r[c];
     }
-    row.casos = r.casos;
+    for (const c of cases) row[c] = r[c];
     row.es_total = r.es_total ? 'sí' : 'no';
     return row;
   });

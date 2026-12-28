@@ -200,8 +200,9 @@ describe('distribution aggregation and cell preflight', () => {
     });
     const emptyKey = result.rows.filter((r) => r.grupo_codigo === '1' && r.desagregaciones.A === '' && r.desagregaciones.B === '0');
     expect(emptyKey.map((r) => [r.corte_codigo, r.num, r.den, r.casos, r.ee])).toEqual([
-      ['0', 1, 1, 1, null], ['new', 0, 1, 0, null],
+      ['0', 1, 1, 1, null], ['new', 0, 1, 1, null],
     ]);
+    expect(emptyKey.map((r) => [r.casos_num, r.ee_num])).toEqual([[1, null], [0, null]]);
     const subtotals = result.rows.filter((r) => r.grupo_codigo === '1' && r.desagregaciones.A === null && r.desagregaciones.B === '0');
     expect(subtotals.map((r) => [r.corte_codigo, r.num, r.den])).toEqual([['0', 1, 2], ['new', 1, 2]]);
     expect(result.rows.some((r) => r.grupo_codigo === '2')).toBe(false);
@@ -228,9 +229,12 @@ describe('distribution aggregation and cell preflight', () => {
     const at = (g: string) => result.rows.find((r) =>
       r.grupo_codigo === g && r.corte_codigo === 'a' && r.desagregaciones.A === null,
     )!;
-    expect(at('1')).toMatchObject({ num: 6, den: 9, casos: 2 });
+    expect(at('1')).toMatchObject({ num: 6, den: 9, casos: 3, casos_num: 2 });
     // h1 contributes 52/9 and singleton h3 contributes 16/9, before dividing by den².
     expect(at('1').ee).toBeCloseTo(Math.sqrt(68 / 729), 12);
+    // The total of «a»: 2, 0 and 0 in the PSUs of h1 (3/2 × (4 - 4/3) = 4) and 4 alone in h3 (16).
+    expect(at('1').ee_num).toBeCloseTo(Math.sqrt(20), 12);
+    expect(at('2').ee_num).toBeNull();
     expect(at('2')).toMatchObject({ num: 1, den: 1, casos: 1, ee: null });
     expect(result.texts.missing).toContain('1 registros');
   });
@@ -239,7 +243,7 @@ describe('distribution aggregation and cell preflight', () => {
     const result = await runSynthetic(`SELECT * FROM (VALUES ${sampleRows}, ('b', '1', '0', 3, 'h4', NULL, 10))
       AS t(V, G, A, FACTOR, ESTRATO, UPM, EDAD)`, { ...request, breakdowns: ['A'] }, sample);
     expect(result.rows.find((r) => r.grupo_codigo === '1' && r.corte_codigo === 'a' && r.desagregaciones.A === null))
-      .toMatchObject({ num: 6, den: 9, casos: 2, ee: null });
+      .toMatchObject({ num: 6, den: 9, casos: 3, casos_num: 2, ee: null, ee_num: null });
     expect(result.warnings.map((w) => w.code)).toContain('precision_not_available');
   });
 });
@@ -247,6 +251,7 @@ describe('distribution aggregation and cell preflight', () => {
 type Expected = Record<string, string>;
 const expected = (name: string): Expected[] =>
   parse(readFileSync(fixture(name), 'utf8'), { columns: true }) as Expected[];
+// In these files of the first round `casos` are the records of the numerator, today's `casos_num`.
 const proportionExpected = expected('censo2000_ags_proporcion_esperado.csv');
 const DISAGGREGATIONS = ['sexo', 'grupo_edad', 'escolaridad', 'actividad', 'ambito', 'habla'];
 /** Rows where every disaggregation except `only` is «Todos». */
@@ -269,7 +274,7 @@ describe('proportion over the Census 2000 sample of Aguascalientes', () => {
       for (const w of want) {
         const got = result.rows.find((r) => r.criterio === w.criterio && r.cve === w.cve)!;
         expect(got, `${w.criterio} ${w.cve}`).toBeDefined();
-        expect([got.nivel, got.nombre, got.num, got.den, got.den_total, got.casos]).toEqual([
+        expect([got.nivel, got.nombre, got.num, got.den, got.den_total, got.casos_num]).toEqual([
           w.nivel,
           w.nombre,
           num(w.num),
@@ -285,7 +290,7 @@ describe('proportion over the Census 2000 sample of Aguascalientes', () => {
   it('the headline figure of the proposal (section 3.10)', async () => {
     const result = await run({ templateId: 'proportion', conditions: ['HLENGUA'], group: 'CVE_MUN' });
     const total = result.rows.find((r) => r.es_total)!;
-    expect(total).toMatchObject({ nivel: 'entidad', cve: '01', nombre: 'Aguascalientes', num: 1793, den: 821364, den_total: 940778, casos: 148 });
+    expect(total).toMatchObject({ nivel: 'entidad', cve: '01', nombre: 'Aguascalientes', num: 1793, den: 821364, den_total: 940778, casos_num: 148 });
     expect(se(total.ee)).toBe('0.000424');
     expect(result.texts.title).toBe('Habla lengua indígena por municipio');
     expect(result.texts.missing).toContain('266 registros');
@@ -306,7 +311,7 @@ describe('proportion over the Census 2000 sample of Aguascalientes', () => {
         const label = w[disaggregation] === 'Todos' ? 'Todos' : w[disaggregation];
         const got = result.rows.find((r) => r.grupo === label) as ResultRow;
         expect(got, label).toBeDefined();
-        expect([got.num, got.den, got.den_total, got.casos, se(got.ee), se(got.ee_total)]).toEqual([
+        expect([got.num, got.den, got.den_total, got.casos_num, se(got.ee), se(got.ee_total)]).toEqual([
           num(w.num),
           num(w.den),
           num(w.den_total),
@@ -337,7 +342,7 @@ describe('distribution over the Census 2000 sample', () => {
       for (const w of want) {
         const got = result.rows.find((r) => r.cve === w.cve && r.corte === w.corte)!;
         expect(got, `${w.cve} ${w.corte}`).toBeDefined();
-        expect([got.num, got.den, got.casos, se(got.ee)]).toEqual([num(w.num), num(w.den), num(w.casos), expectedSe(w.ee)]);
+        expect([got.num, got.den, got.casos_num, se(got.ee)]).toEqual([num(w.num), num(w.den), num(w.casos), expectedSe(w.ee)]);
       }
       expect(result.texts.title).toBe('Personas según escolaridad por municipio');
     });
@@ -412,7 +417,8 @@ describe('breakdowns over the Census 2000 sample', () => {
             const k = [w.criterio ?? '', w.cve, w.corte ?? '', ...names.map((n) => w[n])].join('|');
             const g = byKey.get(k)!;
             expect(g, k).toBeDefined();
-            expect([k, g.num, g.den, g.casos, se(g.ee)]).toEqual([k, num(w.num), num(w.den), num(w.casos), expectedSe(w.ee)]);
+            // `casos_num` is empty in a mean, whose records are those of the denominator.
+            expect([k, g.num, g.den, g.casos_num ?? g.casos, se(g.ee)]).toEqual([k, num(w.num), num(w.den), num(w.casos), expectedSe(w.ee)]);
             if (w.den_total !== undefined) expect([g.den_total, se(g.ee_total)]).toEqual([num(w.den_total), expectedSe(w.ee_total)]);
           }
         });

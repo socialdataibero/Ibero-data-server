@@ -19,7 +19,7 @@ import { runTemplate, type ResultRow, type TemplateRequest } from './template-ru
  * - `it.todo`: there is nothing to compare yet.
  */
 type Expected = Record<string, string>;
-type Field = 'num' | 'den' | 'den_total' | 'ee' | 'ee_total' | 'casos';
+type Field = 'num' | 'den' | 'den_total' | 'ee' | 'ee_total' | 'ee_num' | 'casos' | 'casos_total' | 'casos_num';
 
 const fixture = (path: string) =>
   fileURLToPath(new URL(`../../../test/fixtures/templates/${path}`, import.meta.url));
@@ -82,13 +82,11 @@ describe('second-round fixtures', () => {
           (r) => r.escenario === escenario && r.criterio.startsWith(criterion)),
       });
 
-      it('estimates and errors', async () => {
+      it('estimates, errors and records', async () => {
         const { rows, expected } = await load();
-        expectSame(rows, expected, ['num', 'den', 'den_total', 'ee', 'ee_total']);
-      });
-      it.fails('ticket 2: casos counts the records of the denominator', async () => {
-        const { rows, expected } = await load();
-        expectSame(rows, expected, ['casos']);
+        expectSame(rows, expected, [
+          'num', 'den', 'den_total', 'ee', 'ee_total', 'ee_num', 'casos', 'casos_total', 'casos_num',
+        ]);
       });
     });
 
@@ -98,13 +96,9 @@ describe('second-round fixtures', () => {
         expected: expectedRows('distribucion_v2/distribucion_v2_esperado.csv', (r) => r.escenario === escenario),
       });
 
-      it('estimates and errors', async () => {
+      it('estimates, errors and records', async () => {
         const { rows, expected } = await load();
-        expectSame(rows, expected, ['num', 'den', 'ee']);
-      });
-      it.fails('ticket 2: casos counts the records of the denominator', async () => {
-        const { rows, expected } = await load();
-        expectSame(rows, expected, ['casos']);
+        expectSame(rows, expected, ['num', 'den', 'ee', 'ee_num', 'casos', 'casos_num']);
       });
     });
   });
@@ -121,19 +115,14 @@ describe('second-round fixtures', () => {
         (r) => r.escenario === 'dos_ediciones' && r.variable === 'HLI' && r.edicion === year),
     });
 
-    it('estimates and errors', async () => {
+    it('estimates, errors and records', async () => {
       const { rows, expected } = await load();
-      expectSame(rows, expected, ['num', 'den', 'ee']);
-    });
-    it.fails('ticket 2: casos counts the records of the denominator', async () => {
-      const { rows, expected } = await load();
-      expectSame(rows, expected, ['casos']);
+      expectSame(rows, expected, ['num', 'den', 'ee', 'ee_num', 'casos', 'casos_num']);
     });
   });
 
   describe('pending', () => {
-    it.todo('ticket 1: cv, li, ls, precision and motivo of proportion, distribution and mean');
-    it.todo('ticket 2: ee_num of proportion and distribution, with its cv, interval and precision');
+    it.todo('ticket 1: cv, li, ls, precision and motivo of proportion (each base and the count), distribution and mean');
     it.todo('ticket 5: proportion «De 60 años y más» (a range of EDAD) of proporcion_v3');
     it.todo('ticket 8: primeros_n_v2');
     it.todo('ticket 9: razon (ticket 5: its ranges; ticket 6: person 32; ticket 7: persons 21, 23 and 30)');

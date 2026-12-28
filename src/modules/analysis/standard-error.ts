@@ -28,6 +28,9 @@
  *   8. With that declaration, a domain whose whole denominator comes from certainty strata has no
  *      sampling error to report: `NULL`, as in a census.
  *
+ * The error of a total (`total`) follows the same rules with z = w·y in place of the linearized
+ * value of the ratio. Unlike the ratio, a total of 0 with X = 0 has an error: 0.
+ *
  * Without a stratum and a PSU (a census, or a sample that does not declare them) the error is
  * `NULL`, never 0: there is no sampling error to report.
  */
@@ -49,6 +52,11 @@ export interface RatioQuery {
   /** Rows counted in `cases`, the real records behind the estimate (boolean SQL). */
   cases: string;
   /**
+   * For a condition `y`: also estimate the total Σ weight × y, with the records that meet it
+   * (`casesY`) and its standard error (`seY`).
+   */
+  total?: boolean;
+  /**
    * With a stratum and a PSU: whether a row says its stratum was enumerated completely (boolean
    * SQL, rules 7 and 8), or `null` when the source declares no such column.
    */
@@ -67,6 +75,9 @@ export interface RatioEstimate {
   /** Rows of the domain, whatever their y and x. */
   rows: number;
   se: number | null;
+  /** Only with `total`: the records that meet `y`, and the standard error of `y`. */
+  casesY?: number;
+  seY?: number | null;
   /** Missing identifiers invalidate the design, including PSUs outside a domain. */
   missingDesign?: boolean;
 }
@@ -83,8 +94,9 @@ export function stratumVarianceSql(productSum: string, firstSum: string, secondS
 
 /**
  * The SELECT for `query`. Its columns are `_k0 … _kN` (text, `''` when the value is missing),
- * `_y`, `_x` (DOUBLE), `_cases`, `_rows` (INTEGER), `_se` (DOUBLE or `NULL`), and, with a design,
- * `_missing_design` (BOOLEAN), ordered by the keys.
+ * `_y`, `_x` (DOUBLE), `_cases`, `_rows` (INTEGER), `_se` (DOUBLE or `NULL`), with `total` also
+ * `_cases_y` (INTEGER) and `_se_y` (DOUBLE or `NULL`), and, with a design, `_missing_design`
+ * (BOOLEAN), ordered by the keys.
  * Read its rows with `readRatioEstimates`.
  */
 export function ratioEstimatesSql(query: RatioQuery): string {
@@ -96,6 +108,8 @@ export function ratioEstimatesSql(query: RatioQuery): string {
   if ((query.stratum === null) !== (query.psu === null)) {
     throw new Error('ratioEstimatesSql: give both the stratum and the PSU, or neither.');
   }
+
+  const casesY = query.total ? ', (count(*) FILTER (WHERE _yv > 0))::INTEGER AS _cases_y' : '';
 
   const base = [
     ...keys.map((e, i) => `COALESCE(CAST(${e} AS VARCHAR), '') AS _k${i}`),
@@ -111,15 +125,15 @@ export function ratioEstimatesSql(query: RatioQuery): string {
       : []),
   ];
   const totals = `SELECT ${kList}, SUM(_w * COALESCE(_yv, 0)) AS _Y, SUM(_w * COALESCE(_xv, 0)) AS _X,
-      (count(*) FILTER (WHERE _cv))::INTEGER AS _cases, count(*)::INTEGER AS _rows
+      (count(*) FILTER (WHERE _cv))::INTEGER AS _cases, count(*)::INTEGER AS _rows${casesY}
     FROM b GROUP BY ${kList}`;
-  const finalSe = (variance: string, sampledX?: string) =>
-    `CASE WHEN t._X = 0 OR d._missing_design OR ${variance} IS NULL THEN NULL${sampledX ? ` WHEN ${sampledX} = 0 THEN NULL` : ''} ELSE sqrt(greatest(${variance}, 0)) END`;
+  const finalSe = (variance: string, sampledX?: string, ratio = true) =>
+    `CASE WHEN ${ratio ? 't._X = 0 OR ' : ''}d._missing_design OR ${variance} IS NULL THEN NULL${sampledX ? ` WHEN ${sampledX} = 0 THEN NULL` : ''} ELSE sqrt(greatest(${variance}, 0)) END`;
 
   if (!design) {
     return `WITH b AS (SELECT ${base.join(', ')} FROM ${query.source}),
   t AS (${totals})
-SELECT ${kList}, _Y AS _y, _X AS _x, _cases, _rows, CAST(NULL AS DOUBLE) AS _se
+SELECT ${kList}, _Y AS _y, _X AS _x, _cases, _rows, CAST(NULL AS DOUBLE) AS _se${query.total ? ', _cases_y, CAST(NULL AS DOUBLE) AS _se_y' : ''}
 FROM t ORDER BY ${kList}`;
   }
 
@@ -130,8 +144,10 @@ FROM t ORDER BY ${kList}`;
   const designTotals = `SELECT ${k.map((c) => `b.${c}`).join(', ')}, SUM(b._w * COALESCE(b._yv, 0)) AS _Y,
       SUM(b._w * COALESCE(b._xv, 0)) AS _X,
       SUM(CASE WHEN COALESCE(nh._certain, false) THEN 0 ELSE b._w * COALESCE(b._xv, 0) END) AS _Xs,
-      (count(*) FILTER (WHERE b._cv))::INTEGER AS _cases, count(*)::INTEGER AS _rows
+      (count(*) FILTER (WHERE b._cv))::INTEGER AS _cases, count(*)::INTEGER AS _rows${casesY}
     FROM b LEFT JOIN nh ON b._h IS NOT DISTINCT FROM nh._h GROUP BY ${k.map((c) => `b.${c}`).join(', ')}`;
+
+  const sampledX = query.certainty ? 't._Xs' : undefined;
 
   return `WITH b AS (SELECT ${base.join(', ')}${query.certainty ? `, COALESCE((${query.certainty}), false) AS _cert` : ''} FROM ${query.source}),
   d AS (SELECT EXISTS(SELECT 1 FROM b WHERE _h IS NULL OR _u IS NULL) AS _missing_design),
@@ -141,21 +157,21 @@ FROM t ORDER BY ${kList}`;
     SELECT ${k.map((c) => `b.${c}`).join(', ')}, b._h, b._u,
       SUM(CASE WHEN t._X > 0
         THEN b._w * (COALESCE(b._yv, 0) - t._Y / t._X * COALESCE(b._xv, 0)) / t._X
-        ELSE 0 END) AS _z
+        ELSE 0 END) AS _z${query.total ? ', SUM(b._w * COALESCE(b._yv, 0)) AS _zy' : ''}
     FROM b JOIN t ON ${k.map((c) => `b.${c} = t.${c}`).join(' AND ')}
     GROUP BY ${k.map((c) => `b.${c}`).join(', ')}, b._h, b._u
   ),
   s AS (
-    SELECT ${k.map((c) => `z.${c}`).join(', ')}, z._h, nh._nh, nh._certain, SUM(z._z) AS _s1, SUM(z._z * z._z) AS _s2
+    SELECT ${k.map((c) => `z.${c}`).join(', ')}, z._h, nh._nh, nh._certain, SUM(z._z) AS _s1, SUM(z._z * z._z) AS _s2${query.total ? ', SUM(z._zy) AS _sy1, SUM(z._zy * z._zy) AS _sy2' : ''}
     FROM z JOIN nh ON z._h = nh._h
     GROUP BY ${k.map((c) => `z.${c}`).join(', ')}, z._h, nh._nh, nh._certain
   ),
   v AS (
     SELECT ${kList},
-      SUM(${stratumVarianceSql('_s2', '_s1')}) AS _var
+      SUM(${stratumVarianceSql('_s2', '_s1')}) AS _var${query.total ? `, SUM(${stratumVarianceSql('_sy2', '_sy1')}) AS _var_y` : ''}
     FROM s GROUP BY ${kList}
   )
-SELECT ${k.map((c) => `t.${c}`).join(', ')}, t._Y AS _y, t._X AS _x, t._cases, t._rows, ${finalSe('v._var', query.certainty ? 't._Xs' : undefined)} AS _se, d._missing_design
+SELECT ${k.map((c) => `t.${c}`).join(', ')}, t._Y AS _y, t._X AS _x, t._cases, t._rows, ${finalSe('v._var', sampledX)} AS _se${query.total ? `, t._cases_y, ${finalSe('v._var_y', sampledX, false)} AS _se_y` : ''}, d._missing_design
 FROM t CROSS JOIN d LEFT JOIN v ON ${k.map((c) => `t.${c} = v.${c}`).join(' AND ')}
 ORDER BY ${k.map((c) => `t.${c}`).join(', ')}`;
 }
@@ -163,13 +179,16 @@ ORDER BY ${k.map((c) => `t.${c}`).join(', ')}`;
 /** The rows of `ratioEstimatesSql(query)` as returned by DuckDB's `getRowsJson`. */
 export function readRatioEstimates(query: RatioQuery, rows: unknown[][]): RatioEstimate[] {
   const n = keyExprs(query).length;
+  const number = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+  const missingDesign = n + (query.total ? 7 : 5);
   return rows.map((row) => ({
     keys: row.slice(0, n).map((v) => String(v ?? '')),
     y: Number(row[n]),
     x: Number(row[n + 1]),
     cases: Number(row[n + 2]),
     rows: Number(row[n + 3]),
-    se: row[n + 4] === null || row[n + 4] === undefined ? null : Number(row[n + 4]),
-    ...(row[n + 5] === true ? { missingDesign: true } : {}),
+    se: number(row[n + 4]),
+    ...(query.total ? { casesY: Number(row[n + 5]), seY: number(row[n + 6]) } : {}),
+    ...(row[missingDesign] === true ? { missingDesign: true } : {}),
   }));
 }

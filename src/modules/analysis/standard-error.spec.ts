@@ -103,6 +103,13 @@ describe('ratioEstimatesSql', () => {
     expect(rows.find((r) => r.keys[0] === '02')).toMatchObject({ x: 0, se: null });
   });
 
+  it('a total of 0 has an error of 0 even with nobody in the universe, and none without a design', async () => {
+    const query: RatioQuery = { ...design, keys: ['ENT'], y: `HLI = '1' AND ENT = '01'`, x: `ENT = '01'`, cases: 'true', total: true };
+    const [sample, census] = await run('proporcion_v1_entrada.csv', [query, { ...query, weight: null, stratum: null, psu: null }]);
+    expect(sample.find((r) => r.keys[0] === '02')).toMatchObject({ x: 0, se: null, casesY: 0, seY: 0 });
+    expect(census.find((r) => r.keys[0] === '01')).toMatchObject({ casesY: 3, seY: null });
+  });
+
   describe('strata enumerated completely (certainty)', () => {
     // Stratum A is sampled (2 PSUs of weight 10); B is declared complete (COB = 1, weights 1 and 2);
     // C is not declared but every weight is 1. DOM puts A apart from B and C. By hand: Y = 14,
@@ -143,6 +150,17 @@ describe('ratioEstimatesSql', () => {
         ['m', 10, 40, '0.250000'],
       ]);
       expect(undeclared.find((e) => e.keys[0] === 'c')!.se).not.toBeNull();
+    });
+
+    it('the error of a total follows the same rules', async () => {
+      const total = (keys: string[], certainty: string | null) => ({ ...query(keys, certainty), total: true });
+      const [declared, undeclared, byDomain] = await runOn(view, [
+        total([], `COB = '1'`), total([], null), total(['DOM'], `COB = '1'`),
+      ]);
+      // The two PSUs of A add 10 and 0 (variance 100); those of B, 2 and 1; those of C, 0 and 1.
+      expect(declared[0]).toMatchObject({ y: 14, casesY: 4, seY: 10 });
+      expect(undeclared[0].seY).toBeCloseTo(Math.sqrt(102), 12);
+      expect(byDomain.map((e) => [e.keys[0], e.casesY, e.seY])).toEqual([['c', 3, null], ['m', 1, 10]]);
     });
   });
 

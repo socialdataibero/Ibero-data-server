@@ -65,11 +65,16 @@ export function distributionEstimatesSql(query: DistributionQuery): string {
     FROM stratum_y JOIN stratum_x USING (${domainBy}, _h)
     GROUP BY ${domainBy}, _cat
   )` : '';
+  const noError = `_missing_design${certainty ? ' OR COALESCE(_sampled_x, 0) = 0' : ''}`;
   // For z = (Y_u - R * X_u) / X, Var(z) = (Var(Y_u) - 2R Cov(Y_u, X_u) + R² Var(X_u)) / X².
   // A PSU with no category contributes zero Y, but its X and its place in n_h still count.
   const se = design
-    ? `CASE WHEN _x <= 0 OR _missing_design${certainty ? ' OR COALESCE(_sampled_x, 0) = 0' : ''} THEN NULL
+    ? `CASE WHEN _x <= 0 OR ${noError} THEN NULL
         ELSE SQRT(GREATEST(COALESCE(_vyy, 0) - 2 * _ratio * COALESCE(_vyx, 0) + _ratio * _ratio * _vxx, 0)) / _x END`
+    : 'NULL::DOUBLE';
+  // The error of the category's total: the variance of Y alone.
+  const seY = design
+    ? `CASE WHEN ${noError} THEN NULL ELSE SQRT(GREATEST(COALESCE(_vyy, 0), 0)) END`
     : 'NULL::DOUBLE';
 
   return `WITH projected AS (
@@ -101,7 +106,7 @@ export function distributionEstimatesSql(query: DistributionQuery): string {
     FROM bins GROUP BY ${domainBy}, _cat
   ),
   domains AS (
-    SELECT ${domainBy}, SUM(_y) AS _x, SUM(_missing) AS _missing
+    SELECT ${domainBy}, SUM(_y) AS _x, SUM(_cases) AS _cases, SUM(_missing) AS _missing
     FROM category_totals GROUP BY ${domainBy}
   ),
   categories AS (
@@ -121,13 +126,13 @@ export function distributionEstimatesSql(query: DistributionQuery): string {
     SELECT domains.* FROM domains CROSS JOIN summary WHERE _cells > 0 AND ${allowed}
   )${designCtes},
   cells AS (
-    SELECT ${domain.map((key) => `d.${key}`).join(', ')}, c._cat, d._x,
-      COALESCE(t._y, 0) AS _y, COALESCE(t._cases, 0) AS _cases, COALESCE(t._y, 0) / d._x AS _ratio
+    SELECT ${domain.map((key) => `d.${key}`).join(', ')}, c._cat, d._x, d._cases,
+      COALESCE(t._y, 0) AS _y, COALESCE(t._cases, 0) AS _cases_y, COALESCE(t._y, 0) / d._x AS _ratio
     FROM checked d CROSS JOIN categories c
     LEFT JOIN category_totals t USING (${domainBy}, _cat)
   ),
   estimates AS (
-    SELECT ${domainBy}, _cat, _y, _x, _cases, ${se} AS _se
+    SELECT ${domainBy}, _cat, _y, _x, _cases, ${se} AS _se, _cases_y, ${seY} AS _se_y
     FROM cells CROSS JOIN summary
     ${design ? `LEFT JOIN domain_x USING (${domainBy}) LEFT JOIN domain_y USING (${domainBy}, _cat)` : ''}
   )
