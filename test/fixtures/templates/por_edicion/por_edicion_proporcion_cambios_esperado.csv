@@ -1,0 +1,57 @@
+escenario,nivel,cve,nombre,cifra,edicion_inicial,edicion_final,valor_inicial,valor_final,cambio,ee_cambio,li_cambio,ls_cambio,distinguible,unidades,motivo
+dos_ediciones,nacional,00,Todo el país,proporcion,2010,2020,0.323679727428,0.499118165785,0.175438438357,0.190908630048,-0.138606258072,0.489483134787,false,puntos porcentuales (cambio × 100),el cambio cabe en el margen de error
+dos_ediciones,nacional,00,Todo el país,conteo,2010,2020,190.000000000000,283.000000000000,93.000000000000,102.995145516670,-76.427014374922,262.427014374922,false,personas,el cambio cabe en el margen de error
+dos_ediciones,entidad,01,Entidad A,proporcion,2010,2020,0.226480836237,0.584905660377,0.358424824140,0.275697348347,-0.095097313890,0.811946962171,false,puntos porcentuales (cambio × 100),el cambio cabe en el margen de error
+dos_ediciones,entidad,01,Entidad A,conteo,2010,2020,65.000000000000,155.000000000000,90.000000000000,73.654599313281,-31.161815870348,211.161815870348,false,personas,el cambio cabe en el margen de error
+dos_ediciones,entidad,02,Entidad B,proporcion,2010,2020,0.416666666667,0.142857142857,-0.273809523810,0.274347719681,-0.725111522685,0.177492475066,false,puntos porcentuales (cambio × 100),el cambio cabe en el margen de error
+dos_ediciones,entidad,02,Entidad B,conteo,2010,2020,125.000000000000,18.000000000000,-107.000000000000,68.549252366455,-219.763520142819,5.763520142819,false,personas,el cambio cabe en el margen de error
+dos_ediciones,entidad,03,Entidad C,proporcion,2010,2020,,0.625000000000,,,,,,puntos porcentuales (cambio × 100),sin dato en 2010
+dos_ediciones,entidad,03,Entidad C,conteo,2010,2020,,110.000000000000,,,,,,personas,sin dato en 2010
+tres_ediciones,nacional,00,Todo el país,proporcion,1990,2010,0.454545454545,0.397959183673,-0.056586270872,,,,,puntos porcentuales (cambio × 100),la edición 1990 no tiene diseño muestral: el cambio no lleva margen de error
+tres_ediciones,nacional,00,Todo el país,conteo,1990,2010,50.000000000000,117.000000000000,67.000000000000,,,,,personas,la edición 1990 no tiene diseño muestral: el cambio no lleva margen de error
+tres_ediciones,nacional,00,Todo el país,proporcion,2010,2020,0.397959183673,0.370786516854,-0.027172666820,0.220620986821,-0.390094190139,0.335748856500,false,puntos porcentuales (cambio × 100),el cambio cabe en el margen de error
+tres_ediciones,nacional,00,Todo el país,conteo,2010,2020,117.000000000000,99.000000000000,-18.000000000000,60.827625302982,-118.061443623406,82.061443623406,false,personas,el cambio cabe en el margen de error
+tres_ediciones,nacional,00,Todo el país,proporcion,1990,2020,0.454545454545,0.370786516854,-0.083758937692,,,,,puntos porcentuales (cambio × 100),la edición 1990 no tiene diseño muestral: el cambio no lleva margen de error
+tres_ediciones,nacional,00,Todo el país,conteo,1990,2020,50.000000000000,99.000000000000,49.000000000000,,,,,personas,la edición 1990 no tiene diseño muestral: el cambio no lleva margen de error
+tres_ediciones,entidad,01,Entidad A,proporcion,1990,2010,0.666666666667,0.291666666667,-0.375000000000,,,,,puntos porcentuales (cambio × 100),la edición 1990 no tiene diseño muestral: el cambio no lleva margen de error
+tres_ediciones,entidad,01,Entidad A,conteo,1990,2010,40.000000000000,42.000000000000,2.000000000000,,,,,personas,la edición 1990 no tiene diseño muestral: el cambio no lleva margen de error
+tres_ediciones,entidad,01,Entidad A,proporcion,2010,2020,0.291666666667,0.440000000000,0.148333333333,0.310556491799,-0.362532095677,0.659198762343,false,puntos porcentuales (cambio × 100),el cambio cabe en el margen de error
+tres_ediciones,entidad,01,Entidad A,conteo,2010,2020,42.000000000000,55.000000000000,13.000000000000,42.720018726588,-57.274430805237,83.274430805237,false,personas,el cambio cabe en el margen de error
+tres_ediciones,entidad,01,Entidad A,proporcion,1990,2020,0.666666666667,0.440000000000,-0.226666666667,,,,,puntos porcentuales (cambio × 100),la edición 1990 no tiene diseño muestral: el cambio no lleva margen de error
+tres_ediciones,entidad,01,Entidad A,conteo,1990,2020,40.000000000000,55.000000000000,15.000000000000,,,,,personas,la edición 1990 no tiene diseño muestral: el cambio no lleva margen de error
+tres_ediciones,entidad,02,Entidad B,proporcion,1990,2010,0.200000000000,0.500000000000,0.300000000000,,,,,puntos porcentuales (cambio × 100),la edición 1990 no tiene diseño muestral: el cambio no lleva margen de error
+tres_ediciones,entidad,02,Entidad B,conteo,1990,2010,10.000000000000,75.000000000000,65.000000000000,,,,,personas,la edición 1990 no tiene diseño muestral: el cambio no lleva margen de error
+tres_ediciones,entidad,02,Entidad B,proporcion,2010,2020,0.500000000000,0.000000000000,-0.500000000000,0.288675134595,-0.974870596408,-0.025129403592,true,puntos porcentuales (cambio × 100),
+tres_ediciones,entidad,02,Entidad B,conteo,2010,2020,75.000000000000,0.000000000000,-75.000000000000,43.301270189222,-146.230589461270,-3.769410538730,true,personas,
+tres_ediciones,entidad,02,Entidad B,proporcion,1990,2020,0.200000000000,0.000000000000,-0.200000000000,,,,,puntos porcentuales (cambio × 100),la edición 1990 no tiene diseño muestral: el cambio no lleva margen de error
+tres_ediciones,entidad,02,Entidad B,conteo,1990,2020,10.000000000000,0.000000000000,-10.000000000000,,,,,personas,la edición 1990 no tiene diseño muestral: el cambio no lleva margen de error
+tres_ediciones,entidad,03,Entidad C,proporcion,1990,2010,,,,,,,,puntos porcentuales (cambio × 100),sin dato en 1990
+tres_ediciones,entidad,03,Entidad C,conteo,1990,2010,,,,,,,,personas,sin dato en 1990
+tres_ediciones,entidad,03,Entidad C,proporcion,2010,2020,,0.500000000000,,,,,,puntos porcentuales (cambio × 100),sin dato en 2010
+tres_ediciones,entidad,03,Entidad C,conteo,2010,2020,,44.000000000000,,,,,,personas,sin dato en 2010
+tres_ediciones,entidad,03,Entidad C,proporcion,1990,2020,,0.500000000000,,,,,,puntos porcentuales (cambio × 100),sin dato en 1990
+tres_ediciones,entidad,03,Entidad C,conteo,1990,2020,,44.000000000000,,,,,,personas,sin dato en 1990
+pregunta_ausente,nacional,00,Todo el país,proporcion,1990,2010,,0.537753222836,,,,,,puntos porcentuales (cambio × 100),la pregunta no se hizo en 1990
+pregunta_ausente,nacional,00,Todo el país,conteo,1990,2010,,292.000000000000,,,,,,personas,la pregunta no se hizo en 1990
+pregunta_ausente,nacional,00,Todo el país,proporcion,2010,2020,0.537753222836,0.599647266314,0.061894043478,0.160654726908,-0.202382982286,0.326171069242,false,puntos porcentuales (cambio × 100),el cambio cabe en el margen de error
+pregunta_ausente,nacional,00,Todo el país,conteo,2010,2020,292.000000000000,340.000000000000,48.000000000000,75.657121277511,-76.455964501505,172.455964501505,false,personas,el cambio cabe en el margen de error
+pregunta_ausente,nacional,00,Todo el país,proporcion,1990,2020,,0.599647266314,,,,,,puntos porcentuales (cambio × 100),la pregunta no se hizo en 1990
+pregunta_ausente,nacional,00,Todo el país,conteo,1990,2020,,340.000000000000,,,,,,personas,la pregunta no se hizo en 1990
+pregunta_ausente,entidad,01,Entidad A,proporcion,1990,2010,,0.436567164179,,,,,,puntos porcentuales (cambio × 100),la pregunta no se hizo en 1990
+pregunta_ausente,entidad,01,Entidad A,conteo,1990,2010,,117.000000000000,,,,,,personas,la pregunta no se hizo en 1990
+pregunta_ausente,entidad,01,Entidad A,proporcion,2010,2020,0.436567164179,0.716981132075,0.280413967896,0.217680774675,-0.077670906444,0.638498842237,false,puntos porcentuales (cambio × 100),el cambio cabe en el margen de error
+pregunta_ausente,entidad,01,Entidad A,conteo,2010,2020,117.000000000000,190.000000000000,73.000000000000,53.851648071345,-15.585961077363,161.585961077363,false,personas,el cambio cabe en el margen de error
+pregunta_ausente,entidad,01,Entidad A,proporcion,1990,2020,,0.716981132075,,,,,,puntos porcentuales (cambio × 100),la pregunta no se hizo en 1990
+pregunta_ausente,entidad,01,Entidad A,conteo,1990,2020,,190.000000000000,,,,,,personas,la pregunta no se hizo en 1990
+pregunta_ausente,entidad,02,Entidad B,proporcion,1990,2010,,0.636363636364,,,,,,puntos porcentuales (cambio × 100),la pregunta no se hizo en 1990
+pregunta_ausente,entidad,02,Entidad B,conteo,1990,2010,,175.000000000000,,,,,,personas,la pregunta no se hizo en 1990
+pregunta_ausente,entidad,02,Entidad B,proporcion,2010,2020,0.636363636364,0.142857142857,-0.493506493506,0.248830820010,-0.902833192422,-0.084179794591,true,puntos porcentuales (cambio × 100),
+pregunta_ausente,entidad,02,Entidad B,conteo,2010,2020,175.000000000000,18.000000000000,-157.000000000000,53.141321022346,-244.417473081759,-69.582526918241,true,personas,
+pregunta_ausente,entidad,02,Entidad B,proporcion,1990,2020,,0.142857142857,,,,,,puntos porcentuales (cambio × 100),la pregunta no se hizo en 1990
+pregunta_ausente,entidad,02,Entidad B,conteo,1990,2020,,18.000000000000,,,,,,personas,la pregunta no se hizo en 1990
+pregunta_ausente,entidad,03,Entidad C,proporcion,1990,2010,,,,,,,,puntos porcentuales (cambio × 100),sin dato en 1990
+pregunta_ausente,entidad,03,Entidad C,conteo,1990,2010,,,,,,,,personas,sin dato en 1990
+pregunta_ausente,entidad,03,Entidad C,proporcion,2010,2020,,0.750000000000,,,,,,puntos porcentuales (cambio × 100),sin dato en 2010
+pregunta_ausente,entidad,03,Entidad C,conteo,2010,2020,,132.000000000000,,,,,,personas,sin dato en 2010
+pregunta_ausente,entidad,03,Entidad C,proporcion,1990,2020,,0.750000000000,,,,,,puntos porcentuales (cambio × 100),sin dato en 1990
+pregunta_ausente,entidad,03,Entidad C,conteo,1990,2020,,132.000000000000,,,,,,personas,sin dato en 1990

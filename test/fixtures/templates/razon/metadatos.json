@@ -1,0 +1,218 @@
+{
+ "version": 2,
+ "title": "Caso sintético de la razón",
+ "source": "Caso sintético",
+ "design": "sample",
+ "unit": "person",
+ "unitPlural": "personas",
+ "total": {
+  "level": "country",
+  "code": "00",
+  "label": "Todo el país"
+ },
+ "editions": [
+  {
+   "id": "razon",
+   "name": "Caso sintético",
+   "year": 2020,
+   "design": "sample",
+   "unit": "person",
+   "coverage": {
+    "level": "country",
+    "code": "00",
+    "label": "Todo el país"
+   },
+   "weight": "factor_expansion",
+   "certainty": null
+  }
+ ],
+ "columns": [
+  {
+   "name": "id",
+   "type": "VARCHAR",
+   "role": "identifier",
+   "label": "Identificador"
+  },
+  {
+   "name": "entidad",
+   "type": "VARCHAR",
+   "role": "geographic",
+   "label": "Entidad",
+   "geoLevel": "state",
+   "categories": [
+    {
+     "code": "01",
+     "label": "Entidad A",
+     "kind": "value"
+    },
+    {
+     "code": "02",
+     "label": "Entidad B",
+     "kind": "value"
+    },
+    {
+     "code": "03",
+     "label": "Entidad C",
+     "kind": "value"
+    }
+   ]
+  },
+  {
+   "name": "estrato",
+   "type": "VARCHAR",
+   "role": "stratum",
+   "label": "Estrato de diseño"
+  },
+  {
+   "name": "upm",
+   "type": "VARCHAR",
+   "role": "psu",
+   "label": "Unidad primaria de muestreo"
+  },
+  {
+   "name": "factor_expansion",
+   "type": "BIGINT",
+   "role": "weight",
+   "label": "Factor de expansión"
+  },
+  {
+   "name": "sexo",
+   "type": "VARCHAR",
+   "role": "category",
+   "label": "Sexo",
+   "concept": "sexo",
+   "categories": [
+    {
+     "code": "hombre",
+     "label": "Hombre",
+     "kind": "value"
+    },
+    {
+     "code": "mujer",
+     "label": "Mujer",
+     "kind": "value"
+    }
+   ]
+  },
+  {
+   "name": "edad",
+   "type": "BIGINT",
+   "role": "measure",
+   "label": "Edad",
+   "concept": "edad",
+   "unit": "años"
+  },
+  {
+   "name": "habla_lengua_indigena",
+   "type": "VARCHAR",
+   "role": "dichotomous",
+   "label": "Condición de habla de lengua indígena",
+   "concept": "habla_lengua_indigena",
+   "categories": [
+    {
+     "code": "habla",
+     "label": "Sí",
+     "kind": "value"
+    },
+    {
+     "code": "no_habla",
+     "label": "No",
+     "kind": "value"
+    },
+    {
+     "code": "no_especificado",
+     "label": "No especificado",
+     "kind": "missing"
+    }
+   ],
+   "positiveValue": "habla",
+   "universe": "población de 3 años y más",
+   "universeRule": {
+    "column": "edad",
+    "min": 3
+   },
+   "notApplicableLabel": "No aplica (menores de 3 años)",
+   "missingCodes": [
+    "no_especificado"
+   ],
+   "missingCodesAreNull": false
+  },
+  {
+   "name": "habla_espanol",
+   "type": "VARCHAR",
+   "role": "dichotomous",
+   "label": "Habla español",
+   "concept": "habla_espanol",
+   "categories": [
+    {
+     "code": "si",
+     "label": "Sí",
+     "kind": "value"
+    },
+    {
+     "code": "no",
+     "label": "No",
+     "kind": "value"
+    },
+    {
+     "code": "no_especificado",
+     "label": "No especificado",
+     "kind": "missing"
+    }
+   ],
+   "positiveValue": "si",
+   "universe": "población de 3 años y más",
+   "universeRule": {
+    "column": "edad",
+    "min": 3
+   },
+   "notApplicableLabel": "No aplica (menores de 3 años)",
+   "missingCodes": [
+    "no_especificado"
+   ],
+   "missingCodesAreNull": false
+  },
+  {
+   "name": "pertenencia_indigena",
+   "type": "VARCHAR",
+   "role": "dichotomous",
+   "label": "Autoadscripción indígena",
+   "concept": "pertenencia_indigena",
+   "categories": [
+    {
+     "code": "si",
+     "label": "Sí",
+     "kind": "value"
+    },
+    {
+     "code": "no",
+     "label": "No",
+     "kind": "value"
+    },
+    {
+     "code": "no_especificado",
+     "label": "No especificado",
+     "kind": "missing"
+    }
+   ],
+   "positiveValue": "si",
+   "universe": "población de 3 años y más",
+   "universeRule": {
+    "column": "edad",
+    "min": 3
+   },
+   "notApplicableLabel": "No aplica (menores de 3 años)",
+   "missingCodes": [
+    "no_especificado"
+   ],
+   "missingCodesAreNull": false
+  }
+ ],
+ "origin": null,
+ "propuesta": {
+  "criteriosConNombre": [
+   "habla_y_se_considera"
+  ],
+  "nota": "El criterio «habla y se considera» se arma con las dos dicotómicas (ticket 7)"
+ }
+}

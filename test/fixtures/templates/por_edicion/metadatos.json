@@ -1,0 +1,366 @@
+{
+ "version": 2,
+ "title": "Caso sintético de por edición (1990, 2010 y 2020)",
+ "source": "Caso sintético",
+ "design": "sample",
+ "unit": "person",
+ "unitPlural": "personas",
+ "total": {
+  "level": "country",
+  "code": "00",
+  "label": "Todo el país"
+ },
+ "editions": [
+  {
+   "id": "censo1990",
+   "name": "Censo 1990",
+   "year": 1990,
+   "design": "sample",
+   "unit": "person",
+   "coverage": {
+    "level": "country",
+    "code": "00",
+    "label": "Todo el país"
+   },
+   "weight": "FACTOR",
+   "certainty": null,
+   "stratum": null,
+   "psu": null
+  },
+  {
+   "id": "censo2010",
+   "name": "Censo 2010",
+   "year": 2010,
+   "design": "sample",
+   "unit": "person",
+   "coverage": {
+    "level": "country",
+    "code": "00",
+    "label": "Todo el país"
+   },
+   "weight": "FACTOR",
+   "certainty": {
+    "column": "CERTEZA",
+    "codes": [
+     "censado"
+    ]
+   }
+  },
+  {
+   "id": "censo2020",
+   "name": "Censo 2020",
+   "year": 2020,
+   "design": "sample",
+   "unit": "person",
+   "coverage": {
+    "level": "country",
+    "code": "00",
+    "label": "Todo el país"
+   },
+   "weight": "FACTOR",
+   "certainty": {
+    "column": "CERTEZA",
+    "codes": [
+     "censado"
+    ]
+   }
+  }
+ ],
+ "columns": [
+  {
+   "name": "_dataset",
+   "type": "VARCHAR",
+   "role": "label",
+   "label": "_dataset"
+  },
+  {
+   "name": "_year",
+   "type": "BIGINT",
+   "role": "temporal",
+   "label": "Año"
+  },
+  {
+   "name": "ENT",
+   "type": "VARCHAR",
+   "role": "geographic",
+   "label": "Entidad",
+   "geoLevel": "state",
+   "categories": [
+    {
+     "code": "01",
+     "label": "Entidad A",
+     "kind": "value"
+    },
+    {
+     "code": "02",
+     "label": "Entidad B",
+     "kind": "value"
+    },
+    {
+     "code": "03",
+     "label": "Entidad C",
+     "kind": "value"
+    }
+   ]
+  },
+  {
+   "name": "ESTRATO",
+   "type": "VARCHAR",
+   "role": "stratum",
+   "label": "Estrato de diseño"
+  },
+  {
+   "name": "UPM",
+   "type": "VARCHAR",
+   "role": "psu",
+   "label": "Unidad primaria de muestreo"
+  },
+  {
+   "name": "CERTEZA",
+   "type": "VARCHAR",
+   "role": "certainty",
+   "label": "Estrato censado"
+  },
+  {
+   "name": "FACTOR",
+   "type": "BIGINT",
+   "role": "weight",
+   "label": "Factor de expansión"
+  },
+  {
+   "name": "EDAD",
+   "type": "BIGINT",
+   "role": "measure",
+   "label": "Edad",
+   "concept": "edad",
+   "unit": "años",
+   "missingCodes": [
+    "999"
+   ],
+   "missingCodesAreNull": true,
+   "missingCount": {
+    "censo1990": 0,
+    "censo2010": 0,
+    "censo2020": 1
+   }
+  },
+  {
+   "name": "HLI",
+   "type": "VARCHAR",
+   "role": "dichotomous",
+   "label": "Condición de habla de lengua indígena",
+   "concept": "habla_lengua_indigena",
+   "categories": [
+    {
+     "code": "1",
+     "label": "Habla lengua indígena",
+     "kind": "value"
+    },
+    {
+     "code": "3",
+     "label": "No habla lengua indígena",
+     "kind": "value"
+    },
+    {
+     "code": "9",
+     "label": "No especificado",
+     "kind": "missing"
+    }
+   ],
+   "positiveValue": "1",
+   "universe": "población de 3 años y más",
+   "universeRule": {
+    "column": "EDAD",
+    "min": 3
+   },
+   "notApplicableLabel": "No aplica (menores de 3 años)",
+   "missingCodes": [
+    "9"
+   ],
+   "missingCodesAreNull": false
+  },
+  {
+   "name": "AUTO",
+   "type": "VARCHAR",
+   "role": "dichotomous",
+   "label": "Autoadscripción indígena",
+   "concept": "pertenencia_indigena",
+   "categories": [
+    {
+     "code": "1",
+     "label": "Se considera indígena",
+     "kind": "value"
+    },
+    {
+     "code": "3",
+     "label": "No se considera indígena",
+     "kind": "value"
+    },
+    {
+     "code": "9",
+     "label": "No especificado",
+     "kind": "missing"
+    }
+   ],
+   "positiveValue": "1",
+   "universe": "población de 3 años y más",
+   "universeRule": {
+    "column": "EDAD",
+    "min": 3
+   },
+   "notApplicableLabel": "No aplica (menores de 3 años)",
+   "missingCodes": [
+    "9"
+   ],
+   "missingCodesAreNull": false
+  },
+  {
+   "name": "SEXO",
+   "type": "VARCHAR",
+   "role": "category",
+   "label": "Sexo",
+   "concept": "sexo",
+   "categories": [
+    {
+     "code": "1",
+     "label": "Hombre",
+     "kind": "value"
+    },
+    {
+     "code": "3",
+     "label": "Mujer",
+     "kind": "value"
+    }
+   ]
+  },
+  {
+   "name": "NIVEL",
+   "type": "VARCHAR",
+   "role": "ordinal",
+   "label": "Nivel de escolaridad",
+   "concept": "nivel_academico",
+   "categories": [
+    {
+     "code": "1",
+     "label": "Sin escolaridad",
+     "kind": "value"
+    },
+    {
+     "code": "2",
+     "label": "Básica",
+     "kind": "value"
+    },
+    {
+     "code": "3",
+     "label": "Media superior",
+     "kind": "value"
+    },
+    {
+     "code": "4",
+     "label": "Superior",
+     "kind": "value"
+    },
+    {
+     "code": "5",
+     "label": "Bachillerato tecnológico",
+     "kind": "value"
+    },
+    {
+     "code": "9",
+     "label": "No especificado",
+     "kind": "missing"
+    }
+   ],
+   "universe": "población de 3 años y más",
+   "universeRule": {
+    "column": "EDAD",
+    "min": 3
+   },
+   "notApplicableLabel": "No aplica (menores de 3 años)",
+   "missingCodes": [
+    "9"
+   ],
+   "missingCodesAreNull": false
+  },
+  {
+   "name": "ESC",
+   "type": "BIGINT",
+   "role": "measure",
+   "label": "Años de escolaridad",
+   "concept": "escolaridad_acumulada",
+   "unit": "años de escolaridad",
+   "missingCodes": [
+    "99"
+   ],
+   "missingCodesAreNull": true,
+   "missingCount": {
+    "censo1990": 0,
+    "censo2010": 3,
+    "censo2020": 1
+   }
+  }
+ ],
+ "origin": null,
+ "propuesta": {
+  "nota": "Campos que el formato v2 aún no tiene y que «por edición» necesita (tickets 6, 18 y 19)",
+  "edadDeAplicacionPorEdicion": {
+   "HLI": {
+    "censo1990": 5,
+    "censo2010": 3,
+    "censo2020": 3
+   },
+   "AUTO": {
+    "censo2010": 3,
+    "censo2020": 3
+   }
+  },
+  "preguntasNoHechas": {
+   "censo1990": [
+    "AUTO",
+    "ESC"
+   ]
+  },
+  "catalogoPorEdicion": {
+   "NIVEL": {
+    "1990": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ],
+    "2010": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ],
+    "2020": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5"
+    ]
+   }
+  },
+  "agrupaciones": {
+   "NIVEL": {
+    "cuatro_niveles": {
+     "etiqueta": "Cuatro niveles",
+     "grupos": {
+      "1": "1",
+      "2": "2",
+      "3": "3",
+      "4": "4",
+      "5": "3"
+     }
+    }
+   }
+  },
+  "universoDelIndicador": {
+   "NIVEL": 15,
+   "ESC": 15
+  },
+  "preguntaDistinta": {}
+ }
+}

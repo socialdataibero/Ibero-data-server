@@ -1,0 +1,146 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { parse } from 'csv-parse/sync';
+import { describe, expect, it } from 'vitest';
+import { AnalysisService } from '../analysis/analysis.service.js';
+import { parseSourceMetadata } from '../harmonizer/source-metadata.js';
+import { templateMetadata } from './template-metadata.js';
+import { runTemplate, type ResultRow, type TemplateRequest } from './template-run.js';
+
+/**
+ * The synthetic cases of the second round of templates (`plantillas_pt2`), one folder each in
+ * `test/fixtures/templates/`: the input as the harmonizer exports it, its source metadata and the
+ * expected figures of the contract, computed apart from this code. Do not edit the files: when a
+ * figure differs, the code (or the case, with its authors) is what has to change.
+ *
+ * What the platform does not do yet is listed with its ticket number:
+ * - `it.fails`: it can be compared today and differs. When the ticket is done the test turns red;
+ *   change it to `it`.
+ * - `it.todo`: there is nothing to compare yet.
+ */
+type Expected = Record<string, string>;
+type Field = 'num' | 'den' | 'den_total' | 'ee' | 'ee_total' | 'casos';
+
+const fixture = (path: string) =>
+  fileURLToPath(new URL(`../../../test/fixtures/templates/${path}`, import.meta.url));
+const analysis = new AnalysisService({ threads: '2' });
+
+function metadataOf(name: string, edition: string | null = null) {
+  const source = parseSourceMetadata(JSON.parse(readFileSync(fixture(`${name}/metadatos.json`), 'utf8')));
+  return source && templateMetadata(source, edition, { pickFirst: true });
+}
+
+function expectedRows(path: string, keep: (row: Expected) => boolean = () => true): Expected[] {
+  const rows = (parse(readFileSync(fixture(path), 'utf8'), { columns: true }) as Expected[]).filter(keep);
+  // A filter that matches nothing would make every comparison pass.
+  expect(rows.length).toBeGreaterThan(0);
+  return rows;
+}
+
+async function run(name: string, request: TemplateRequest): Promise<ResultRow[]> {
+  const metadata = metadataOf(name, request.edition)!;
+  const result = await runTemplate(request, metadata, (queries, filter) =>
+    analysis.runInternalQueries(fixture(`${name}/entrada.parquet`), queries, filter),
+  );
+  return result.rows;
+}
+
+/** Rows by place (and category): the same ones on both sides, each with the same figures. */
+function expectSame(rows: ResultRow[], expected: Expected[], fields: Field[]) {
+  const actual = rows.map((r) => [
+    `${r.es_total ? '00' : r.cve}|${expected[0].corte_codigo === undefined ? '' : r.corte_codigo}`,
+    // The expected files are rounded to 8 decimals or more.
+    Object.fromEntries(fields.map((f) => [f, r[f] === null ? null : expect.closeTo(r[f], 6)])),
+  ]);
+  const wanted = expected.map((r) => [
+    `${r.cve}|${r.corte_codigo ?? ''}`,
+    Object.fromEntries(fields.map((f) => [f, r[f] === '' ? null : Number(r[f])])),
+  ]);
+  expect(wanted.map(([key]) => key).sort()).toEqual(actual.map(([key]) => key).sort());
+  expect(Object.fromEntries(wanted)).toEqual(Object.fromEntries(actual));
+}
+
+describe('second-round fixtures', () => {
+  it.each([
+    'proporcion_v3', 'distribucion_v2', 'promedio_ponderado_v2', 'primeros_n_v2', 'razon',
+    'combinaciones', 'brecha', 'embudo', 'cuantiles', 'por_edicion',
+  ])('reads the source metadata of %s', (name) => {
+    expect(metadataOf(name)).toMatchObject({ columns: expect.any(Array) });
+  });
+
+  describe.each([
+    ['excluir', 'exclude'],
+    ['incluir', 'include'],
+  ] as const)('missing answers: %s', (escenario, missing) => {
+    describe.each([
+      ['HLI', 'Habla lengua indígena'],
+      ['AUTOADS', 'Se considera indígena'],
+    ])('proportion of %s', (condition, criterion) => {
+      const load = async () => ({
+        rows: await run('proporcion_v3', { templateId: 'proportion', conditions: [condition], group: 'ENT', missing }),
+        expected: expectedRows('proporcion_v3/proporcion_v3_esperado.csv',
+          (r) => r.escenario === escenario && r.criterio.startsWith(criterion)),
+      });
+
+      it('estimates and errors', async () => {
+        const { rows, expected } = await load();
+        expectSame(rows, expected, ['num', 'den', 'den_total', 'ee', 'ee_total']);
+      });
+      it.fails('ticket 2: casos counts the records of the denominator', async () => {
+        const { rows, expected } = await load();
+        expectSame(rows, expected, ['casos']);
+      });
+    });
+
+    describe('distribution of HLI', () => {
+      const load = async () => ({
+        rows: await run('distribucion_v2', { templateId: 'distribution', variable: 'HLI', group: 'ENT', missing }),
+        expected: expectedRows('distribucion_v2/distribucion_v2_esperado.csv', (r) => r.escenario === escenario),
+      });
+
+      it('estimates and errors', async () => {
+        const { rows, expected } = await load();
+        expectSame(rows, expected, ['num', 'den', 'ee']);
+      });
+      it.fails('ticket 2: casos counts the records of the denominator', async () => {
+        const { rows, expected } = await load();
+        expectSame(rows, expected, ['casos']);
+      });
+    });
+  });
+
+  it('weighted mean of EDAD: estimates, errors and casos', async () => {
+    const rows = await run('promedio_ponderado_v2', { templateId: 'weighted_mean', measure: 'EDAD', group: 'ENT' });
+    expectSame(rows, expectedRows('promedio_ponderado_v2/promedio_ponderado_v2_esperado.csv'), ['num', 'den', 'ee', 'casos']);
+  });
+
+  describe.each(['2010', '2020'])('proportion of HLI in the %s edition of a file with three', (year) => {
+    const load = async () => ({
+      rows: await run('por_edicion', { templateId: 'proportion', conditions: ['HLI'], group: 'ENT', edition: `censo${year}` }),
+      expected: expectedRows('por_edicion/por_edicion_proporcion_esperado.csv',
+        (r) => r.escenario === 'dos_ediciones' && r.variable === 'HLI' && r.edicion === year),
+    });
+
+    it('estimates and errors', async () => {
+      const { rows, expected } = await load();
+      expectSame(rows, expected, ['num', 'den', 'ee']);
+    });
+    it.fails('ticket 2: casos counts the records of the denominator', async () => {
+      const { rows, expected } = await load();
+      expectSame(rows, expected, ['casos']);
+    });
+  });
+
+  describe('pending', () => {
+    it.todo('ticket 1: cv, li, ls, precision and motivo of proportion, distribution and mean');
+    it.todo('ticket 2: ee_num of proportion and distribution, with its cv, interval and precision');
+    it.todo('ticket 5: proportion «De 60 años y más» (a range of EDAD) of proporcion_v3');
+    it.todo('ticket 8: primeros_n_v2');
+    it.todo('ticket 9: razon (ticket 5: its ranges; ticket 6: person 32; ticket 7: persons 21, 23 and 30)');
+    it.todo('ticket 10: embudo');
+    it.todo('ticket 11: combinaciones');
+    it.todo('ticket 12: brecha');
+    it.todo('ticket 13: cuantiles');
+    it.todo('tickets 6, 18 and 19: por_edicion, with the age of each edition and the changes');
+  });
+});

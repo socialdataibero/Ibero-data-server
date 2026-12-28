@@ -1,0 +1,306 @@
+fuente,edicion,indicador,nivel,cve,nombre,habla,valor,num,casos,acumulado,proporcion_acumulada
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,0,40,1,40,0.04171011
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,1,24,2,64,0.06673618
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,2,25,2,89,0.09280501
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,5,30,1,119,0.12408759
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,8,40,1,159,0.16579771
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,10,50,1,209,0.21793535
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,15,20,1,229,0.23879041
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,18,3,1,232,0.24191867
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,19,3,1,235,0.24504692
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,20,38,4,273,0.28467153
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,21,10,2,283,0.29509906
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,22,50,4,333,0.3472367
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,23,8,2,341,0.35557873
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,24,9,2,350,0.3649635
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,25,27,3,377,0.39311783
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,26,20,4,397,0.41397289
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,27,14,3,411,0.42857143
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,28,14,3,425,0.44316997
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,29,14,3,439,0.45776851
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,30,35,5,474,0.49426486
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,31,21,4,495,0.51616267
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,32,9,2,504,0.52554745
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,33,45,4,549,0.57247132
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,34,17,3,566,0.59019812
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,35,45,5,611,0.637122
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,36,12,2,623,0.64963504
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,37,13,2,636,0.66319082
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,38,10,2,646,0.67361835
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,39,13,2,659,0.68717414
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,40,59,5,718,0.74869656
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,41,16,3,734,0.7653806
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,42,11,2,745,0.77685089
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,43,12,2,757,0.78936392
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,44,10,2,767,0.79979145
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,45,19,3,786,0.81960375
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,46,5,1,791,0.82481752
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,47,5,1,796,0.83003128
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,48,5,1,801,0.83524505
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,50,45,2,846,0.88216893
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,60,26,2,872,0.9092805
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,61,5,1,877,0.91449426
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,64,25,1,902,0.94056309
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,65,6,1,908,0.9468196
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,70,40,2,948,0.98852972
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,72,5,1,953,0.99374348
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,80,6,1,959,1.0
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,8,40,1,40,0.10362694
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,10,50,1,90,0.23316062
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,15,20,1,110,0.28497409
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,20,10,1,120,0.31088083
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,21,7,1,127,0.32901554
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,22,44,2,171,0.44300518
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,23,5,1,176,0.45595855
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,24,6,1,182,0.47150259
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,25,4,1,186,0.48186528
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,26,13,2,199,0.51554404
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,27,5,1,204,0.52849741
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,28,10,2,214,0.55440415
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,29,5,1,219,0.56735751
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,30,25,3,244,0.63212435
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,31,4,1,248,0.64248705
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,33,11,2,259,0.67098446
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,34,13,2,272,0.70466321
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,35,9,2,281,0.72797927
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,36,6,1,287,0.74352332
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,37,6,1,293,0.75906736
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,39,13,2,306,0.79274611
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,40,4,1,310,0.80310881
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,42,6,1,316,0.81865285
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,43,7,1,323,0.83678756
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,44,5,1,328,0.84974093
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,60,6,1,334,0.86528497
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,61,5,1,339,0.87823834
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,65,6,1,345,0.89378238
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,70,30,1,375,0.97150259
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,72,5,1,380,0.98445596
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,80,6,1,386,1.0
+prueba,2020,Edad (años),nacional,00,Todo el país,No habla lengua indígena,20,25,2,25,0.09398496
+prueba,2020,Edad (años),nacional,00,Todo el país,No habla lengua indígena,25,20,1,45,0.16917293
+prueba,2020,Edad (años),nacional,00,Todo el país,No habla lengua indígena,27,5,1,50,0.18796992
+prueba,2020,Edad (años),nacional,00,Todo el país,No habla lengua indígena,29,5,1,55,0.20676692
+prueba,2020,Edad (años),nacional,00,Todo el país,No habla lengua indígena,30,6,1,61,0.22932331
+prueba,2020,Edad (años),nacional,00,Todo el país,No habla lengua indígena,31,7,1,68,0.2556391
+prueba,2020,Edad (años),nacional,00,Todo el país,No habla lengua indígena,32,5,1,73,0.27443609
+prueba,2020,Edad (años),nacional,00,Todo el país,No habla lengua indígena,33,30,1,103,0.38721805
+prueba,2020,Edad (años),nacional,00,Todo el país,No habla lengua indígena,35,32,2,135,0.5075188
+prueba,2020,Edad (años),nacional,00,Todo el país,No habla lengua indígena,36,6,1,141,0.53007519
+prueba,2020,Edad (años),nacional,00,Todo el país,No habla lengua indígena,38,10,2,151,0.56766917
+prueba,2020,Edad (años),nacional,00,Todo el país,No habla lengua indígena,40,50,3,201,0.7556391
+prueba,2020,Edad (años),nacional,00,Todo el país,No habla lengua indígena,41,11,2,212,0.79699248
+prueba,2020,Edad (años),nacional,00,Todo el país,No habla lengua indígena,45,14,2,226,0.84962406
+prueba,2020,Edad (años),nacional,00,Todo el país,No habla lengua indígena,50,40,1,266,1.0
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,5,30,1,30,0.13761468
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,18,3,1,33,0.15137615
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,19,3,1,36,0.16513761
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,20,3,1,39,0.17889908
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,21,3,1,42,0.19266055
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,22,6,2,48,0.22018349
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,23,3,1,51,0.23394495
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,24,3,1,54,0.24770642
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,25,3,1,57,0.26146789
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,26,7,2,64,0.29357798
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,27,4,1,68,0.31192661
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,28,4,1,72,0.33027523
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,29,4,1,76,0.34862385
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,30,4,1,80,0.36697248
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,31,10,2,90,0.41284404
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,32,4,1,94,0.43119266
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,33,4,1,98,0.44954128
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,34,4,1,102,0.46788991
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,35,4,1,106,0.48623853
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,37,7,1,113,0.51834862
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,40,5,1,118,0.5412844
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,41,5,1,123,0.56422018
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,42,5,1,128,0.58715596
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,43,5,1,133,0.61009174
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,44,5,1,138,0.63302752
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,45,5,1,143,0.6559633
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,46,5,1,148,0.67889908
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,47,5,1,153,0.70183486
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,48,5,1,158,0.72477064
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,50,5,1,163,0.74770642
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,60,20,1,183,0.83944954
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,64,25,1,208,0.95412844
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,70,10,1,218,1.0
+prueba,2020,Edad (años),nacional,00,Todo el país,No aplica (menores de 3 años),0,40,1,40,0.4494382
+prueba,2020,Edad (años),nacional,00,Todo el país,No aplica (menores de 3 años),1,24,2,64,0.71910112
+prueba,2020,Edad (años),nacional,00,Todo el país,No aplica (menores de 3 años),2,25,2,89,1.0
+prueba,2020,Edad (años),entidad,01,Entidad A,Todos,1,20,1,20,0.18181818
+prueba,2020,Edad (años),entidad,01,Entidad A,Todos,2,10,1,30,0.27272727
+prueba,2020,Edad (años),entidad,01,Entidad A,Todos,15,20,1,50,0.45454545
+prueba,2020,Edad (años),entidad,01,Entidad A,Todos,25,20,1,70,0.63636364
+prueba,2020,Edad (años),entidad,01,Entidad A,Todos,30,10,1,80,0.72727273
+prueba,2020,Edad (años),entidad,01,Entidad A,Todos,45,10,1,90,0.81818182
+prueba,2020,Edad (años),entidad,01,Entidad A,Todos,60,20,1,110,1.0
+prueba,2020,Edad (años),entidad,01,Entidad A,Habla lengua indígena,15,20,1,20,0.66666667
+prueba,2020,Edad (años),entidad,01,Entidad A,Habla lengua indígena,30,10,1,30,1.0
+prueba,2020,Edad (años),entidad,01,Entidad A,No habla lengua indígena,25,20,1,20,0.66666667
+prueba,2020,Edad (años),entidad,01,Entidad A,No habla lengua indígena,45,10,1,30,1.0
+prueba,2020,Edad (años),entidad,01,Entidad A,No especificado,60,20,1,20,1.0
+prueba,2020,Edad (años),entidad,01,Entidad A,No aplica (menores de 3 años),1,20,1,20,0.66666667
+prueba,2020,Edad (años),entidad,01,Entidad A,No aplica (menores de 3 años),2,10,1,30,1.0
+prueba,2020,Edad (años),entidad,02,Entidad B,Todos,0,40,1,40,0.14285714
+prueba,2020,Edad (años),entidad,02,Entidad B,Todos,5,30,1,70,0.25
+prueba,2020,Edad (años),entidad,02,Entidad B,Todos,8,40,1,110,0.39285714
+prueba,2020,Edad (años),entidad,02,Entidad B,Todos,22,40,1,150,0.53571429
+prueba,2020,Edad (años),entidad,02,Entidad B,Todos,33,30,1,180,0.64285714
+prueba,2020,Edad (años),entidad,02,Entidad B,Todos,40,30,1,210,0.75
+prueba,2020,Edad (años),entidad,02,Entidad B,Todos,50,40,1,250,0.89285714
+prueba,2020,Edad (años),entidad,02,Entidad B,Todos,70,30,1,280,1.0
+prueba,2020,Edad (años),entidad,02,Entidad B,Habla lengua indígena,8,40,1,40,0.36363636
+prueba,2020,Edad (años),entidad,02,Entidad B,Habla lengua indígena,22,40,1,80,0.72727273
+prueba,2020,Edad (años),entidad,02,Entidad B,Habla lengua indígena,70,30,1,110,1.0
+prueba,2020,Edad (años),entidad,02,Entidad B,No habla lengua indígena,33,30,1,30,0.3
+prueba,2020,Edad (años),entidad,02,Entidad B,No habla lengua indígena,40,30,1,60,0.6
+prueba,2020,Edad (años),entidad,02,Entidad B,No habla lengua indígena,50,40,1,100,1.0
+prueba,2020,Edad (años),entidad,02,Entidad B,No especificado,5,30,1,30,1.0
+prueba,2020,Edad (años),entidad,02,Entidad B,No aplica (menores de 3 años),0,40,1,40,1.0
+prueba,2020,Edad (años),entidad,03,Entidad C,Todos,2,15,1,15,0.1875
+prueba,2020,Edad (años),entidad,03,Entidad C,Todos,20,15,1,30,0.375
+prueba,2020,Edad (años),entidad,03,Entidad C,Todos,35,25,1,55,0.6875
+prueba,2020,Edad (años),entidad,03,Entidad C,Todos,64,25,1,80,1.0
+prueba,2020,Edad (años),entidad,03,Entidad C,No habla lengua indígena,20,15,1,15,0.375
+prueba,2020,Edad (años),entidad,03,Entidad C,No habla lengua indígena,35,25,1,40,1.0
+prueba,2020,Edad (años),entidad,03,Entidad C,No especificado,64,25,1,25,1.0
+prueba,2020,Edad (años),entidad,03,Entidad C,No aplica (menores de 3 años),2,15,1,15,1.0
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,1,4,1,4,0.01544402
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,21,7,1,11,0.04247104
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,22,4,1,15,0.05791506
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,23,5,1,20,0.07722008
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,24,6,1,26,0.1003861
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,25,4,1,30,0.11583012
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,26,13,2,43,0.16602317
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,27,10,2,53,0.2046332
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,28,10,2,63,0.24324324
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,29,10,2,73,0.28185328
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,30,11,2,84,0.32432432
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,31,17,3,101,0.38996139
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,32,5,1,106,0.40926641
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,33,11,2,117,0.45173745
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,34,13,2,130,0.5019305
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,35,16,3,146,0.56370656
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,36,12,2,158,0.61003861
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,37,13,2,171,0.66023166
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,38,10,2,181,0.6988417
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,39,13,2,194,0.74903475
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,40,4,1,198,0.76447876
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,41,11,2,209,0.80694981
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,42,6,1,215,0.83011583
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,43,7,1,222,0.85714286
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,44,5,1,227,0.87644788
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,45,4,1,231,0.89189189
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,60,6,1,237,0.91505792
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,61,5,1,242,0.93436293
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,65,6,1,248,0.95752896
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,72,5,1,253,0.97683398
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,80,6,1,259,1.0
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,21,7,1,7,0.03977273
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,22,4,1,11,0.0625
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,23,5,1,16,0.09090909
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,24,6,1,22,0.125
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,25,4,1,26,0.14772727
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,26,13,2,39,0.22159091
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,27,5,1,44,0.25
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,28,10,2,54,0.30681818
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,29,5,1,59,0.33522727
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,30,5,1,64,0.36363636
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,31,4,1,68,0.38636364
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,33,11,2,79,0.44886364
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,34,13,2,92,0.52272727
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,35,9,2,101,0.57386364
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,36,6,1,107,0.60795455
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,37,6,1,113,0.64204545
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,39,13,2,126,0.71590909
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,40,4,1,130,0.73863636
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,42,6,1,136,0.77272727
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,43,7,1,143,0.8125
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,44,5,1,148,0.84090909
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,60,6,1,154,0.875
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,61,5,1,159,0.90340909
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,65,6,1,165,0.9375
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,72,5,1,170,0.96590909
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,80,6,1,176,1.0
+prueba,2020,Edad (años),entidad,04,Entidad D,No habla lengua indígena,27,5,1,5,0.07575758
+prueba,2020,Edad (años),entidad,04,Entidad D,No habla lengua indígena,29,5,1,10,0.15151515
+prueba,2020,Edad (años),entidad,04,Entidad D,No habla lengua indígena,30,6,1,16,0.24242424
+prueba,2020,Edad (años),entidad,04,Entidad D,No habla lengua indígena,31,7,1,23,0.34848485
+prueba,2020,Edad (años),entidad,04,Entidad D,No habla lengua indígena,32,5,1,28,0.42424242
+prueba,2020,Edad (años),entidad,04,Entidad D,No habla lengua indígena,35,7,1,35,0.53030303
+prueba,2020,Edad (años),entidad,04,Entidad D,No habla lengua indígena,36,6,1,41,0.62121212
+prueba,2020,Edad (años),entidad,04,Entidad D,No habla lengua indígena,38,10,2,51,0.77272727
+prueba,2020,Edad (años),entidad,04,Entidad D,No habla lengua indígena,41,11,2,62,0.93939394
+prueba,2020,Edad (años),entidad,04,Entidad D,No habla lengua indígena,45,4,1,66,1.0
+prueba,2020,Edad (años),entidad,04,Entidad D,No especificado,31,6,1,6,0.46153846
+prueba,2020,Edad (años),entidad,04,Entidad D,No especificado,37,7,1,13,1.0
+prueba,2020,Edad (años),entidad,04,Entidad D,No aplica (menores de 3 años),1,4,1,4,1.0
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,18,3,1,3,0.025
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,19,3,1,6,0.05
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,20,3,1,9,0.075
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,21,3,1,12,0.1
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,22,6,2,18,0.15
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,23,3,1,21,0.175
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,24,3,1,24,0.2
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,25,3,1,27,0.225
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,26,7,2,34,0.28333333
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,27,4,1,38,0.31666667
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,28,4,1,42,0.35
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,29,4,1,46,0.38333333
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,30,4,1,50,0.41666667
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,31,4,1,54,0.45
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,32,4,1,58,0.48333333
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,33,4,1,62,0.51666667
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,34,4,1,66,0.55
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,35,4,1,70,0.58333333
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,40,5,1,75,0.625
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,41,5,1,80,0.66666667
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,42,5,1,85,0.70833333
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,43,5,1,90,0.75
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,44,5,1,95,0.79166667
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,45,5,1,100,0.83333333
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,46,5,1,105,0.875
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,47,5,1,110,0.91666667
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,48,5,1,115,0.95833333
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,50,5,1,120,1.0
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,18,3,1,3,0.025
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,19,3,1,6,0.05
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,20,3,1,9,0.075
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,21,3,1,12,0.1
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,22,6,2,18,0.15
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,23,3,1,21,0.175
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,24,3,1,24,0.2
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,25,3,1,27,0.225
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,26,7,2,34,0.28333333
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,27,4,1,38,0.31666667
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,28,4,1,42,0.35
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,29,4,1,46,0.38333333
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,30,4,1,50,0.41666667
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,31,4,1,54,0.45
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,32,4,1,58,0.48333333
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,33,4,1,62,0.51666667
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,34,4,1,66,0.55
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,35,4,1,70,0.58333333
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,40,5,1,75,0.625
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,41,5,1,80,0.66666667
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,42,5,1,85,0.70833333
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,43,5,1,90,0.75
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,44,5,1,95,0.79166667
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,45,5,1,100,0.83333333
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,46,5,1,105,0.875
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,47,5,1,110,0.91666667
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,48,5,1,115,0.95833333
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,50,5,1,120,1.0
+prueba,2020,Edad (años),entidad,07,Entidad G,Todos,20,20,2,20,0.5
+prueba,2020,Edad (años),entidad,07,Entidad G,Todos,30,10,1,30,0.75
+prueba,2020,Edad (años),entidad,07,Entidad G,Todos,40,10,1,40,1.0
+prueba,2020,Edad (años),entidad,07,Entidad G,Habla lengua indígena,20,10,1,10,0.5
+prueba,2020,Edad (años),entidad,07,Entidad G,Habla lengua indígena,30,10,1,20,1.0
+prueba,2020,Edad (años),entidad,07,Entidad G,No habla lengua indígena,20,10,1,10,0.5
+prueba,2020,Edad (años),entidad,07,Entidad G,No habla lengua indígena,40,10,1,20,1.0
+prueba,2020,Edad (años),entidad,08,Entidad H,Todos,10,50,1,50,0.71428571
+prueba,2020,Edad (años),entidad,08,Entidad H,Todos,40,10,1,60,0.85714286
+prueba,2020,Edad (años),entidad,08,Entidad H,Todos,70,10,1,70,1.0
+prueba,2020,Edad (años),entidad,08,Entidad H,Habla lengua indígena,10,50,1,50,1.0
+prueba,2020,Edad (años),entidad,08,Entidad H,No habla lengua indígena,40,10,1,10,1.0
+prueba,2020,Edad (años),entidad,08,Entidad H,No especificado,70,10,1,10,1.0

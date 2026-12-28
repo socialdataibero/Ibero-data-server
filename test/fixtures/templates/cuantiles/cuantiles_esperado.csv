@@ -1,0 +1,38 @@
+fuente,edicion,indicador,nivel,cve,nombre,habla,den,casos,p05,p10,p25,p50,p75,p90,p95,precision,motivo
+prueba,2020,Edad (años),nacional,00,Todo el país,Todos,959,103,1,5,20,31,41,60,70,,
+prueba,2020,Edad (años),nacional,00,Todo el país,Habla lengua indígena,386,40,8,8,15,26,37,70,70,,
+prueba,2020,Edad (años),nacional,00,Todo el país,No habla lengua indígena,266,22,20,25,31,35,40,50,50,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),nacional,00,Todo el país,No especificado,218,36,5,5,25,37,60,64,64,,
+prueba,2020,Edad (años),nacional,00,Todo el país,No aplica (menores de 3 años),89,5,0,0,0,1,2,2,2,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),entidad,01,Entidad A,Todos,110,7,1,1,2,25,45,60,60,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),entidad,01,Entidad A,Habla lengua indígena,30,2,15,15,15,15,30,30,30,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),entidad,01,Entidad A,No habla lengua indígena,30,2,25,25,25,25,45,45,45,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),entidad,01,Entidad A,No especificado,20,1,60,60,60,60,60,60,60,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),entidad,01,Entidad A,No aplica (menores de 3 años),30,2,1,1,1,1,2,2,2,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),entidad,02,Entidad B,Todos,280,8,0,0,5,22,40,70,70,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),entidad,02,Entidad B,Habla lengua indígena,110,3,8,8,8,22,70,70,70,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),entidad,02,Entidad B,No habla lengua indígena,100,3,33,33,33,40,50,50,50,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),entidad,02,Entidad B,No especificado,30,1,5,5,5,5,5,5,5,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),entidad,02,Entidad B,No aplica (menores de 3 años),40,1,0,0,0,0,0,0,0,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),entidad,03,Entidad C,Todos,80,4,2,2,20,35,64,64,64,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),entidad,03,Entidad C,No habla lengua indígena,40,2,20,20,20,35,35,35,35,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),entidad,03,Entidad C,No especificado,25,1,64,64,64,64,64,64,64,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),entidad,03,Entidad C,No aplica (menores de 3 años),15,1,2,2,2,2,2,2,2,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),entidad,04,Entidad D,Todos,259,47,22,24,29,34,40,60,65,,
+prueba,2020,Edad (años),entidad,04,Entidad D,Habla lengua indígena,176,32,22,24,27,34,42,61,72,,
+prueba,2020,Edad (años),entidad,04,Entidad D,No habla lengua indígena,66,12,27,29,31,35,38,41,45,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),entidad,04,Entidad D,No especificado,13,2,31,31,31,37,37,37,37,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),entidad,04,Entidad D,No aplica (menores de 3 años),4,1,1,1,1,1,1,1,1,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),entidad,05,Entidad E,Todos,120,30,19,21,26,33,43,47,48,,
+prueba,2020,Edad (años),entidad,05,Entidad E,No especificado,120,30,19,21,26,33,43,47,48,,
+prueba,2020,Edad (años),entidad,06,Entidad F,Todos,0,0,,,,,,,,sin dato,sin registros con dato de la medida
+prueba,2020,Edad (años),entidad,06,Entidad F,Habla lengua indígena,0,0,,,,,,,,sin dato,sin registros con dato de la medida
+prueba,2020,Edad (años),entidad,06,Entidad F,No habla lengua indígena,0,0,,,,,,,,sin dato,sin registros con dato de la medida
+prueba,2020,Edad (años),entidad,06,Entidad F,No aplica (menores de 3 años),0,0,,,,,,,,sin dato,sin registros con dato de la medida
+prueba,2020,Edad (años),entidad,07,Entidad G,Todos,40,4,20,20,20,20,30,40,40,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),entidad,07,Entidad G,Habla lengua indígena,20,2,20,20,20,20,30,30,30,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),entidad,07,Entidad G,No habla lengua indígena,20,2,20,20,20,20,40,40,40,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),entidad,08,Entidad H,Todos,70,3,10,10,10,10,40,70,70,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),entidad,08,Entidad H,Habla lengua indígena,50,1,10,10,10,10,10,10,10,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),entidad,08,Entidad H,No habla lengua indígena,10,1,40,40,40,40,40,40,40,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad (años),entidad,08,Entidad H,No especificado,10,1,70,70,70,70,70,70,70,baja,menos de 30 registros con dato de la medida

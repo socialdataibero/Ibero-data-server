@@ -1,0 +1,7 @@
+fuente,edicion,indicador,nivel,cve,nombre,num,den,ee,casos,promedio,cv,li,ls,precision,motivo
+prueba,2020,Edad promedio (años),entidad,01,Entidad A,2790.0,110.0,0.16528926,7,25.36363636,0.00651678,25.09173554,25.63553719,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad promedio (años),entidad,02,Entidad B,7640.0,280.0,8.32653061,8,27.28571429,0.30516081,13.58857143,40.98285714,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad promedio (años),entidad,03,Entidad C,2805.0,80.0,18.046875,4,35.0625,0.51470588,5.37539063,64.74960938,baja,menos de 30 registros con dato de la medida
+prueba,2020,Edad promedio (años),entidad,04,Entidad D,9417.0,259.0,2.95450782,47,36.35907336,0.08125916,31.49890799,41.21923873,alta,""
+prueba,2020,Edad promedio (años),entidad,05,Entidad E,4110.0,120.0,6.65647007,30,34.25,0.19434949,23.30010674,45.19989326,moderada,""
+prueba,2020,Edad promedio (años),nacional,00,Todo el país,26762.0,849.0,3.7226534,96,31.52179034,0.11809778,25.3980255,37.64555518,alta,""

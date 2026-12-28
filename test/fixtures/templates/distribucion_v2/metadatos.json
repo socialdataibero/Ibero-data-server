@@ -1,0 +1,134 @@
+{
+ "version": 2,
+ "title": "Caso sintético de distribucion_v2",
+ "source": "Caso sintético",
+ "design": "sample",
+ "unit": "person",
+ "unitPlural": "personas",
+ "total": {
+  "level": "country",
+  "code": "00",
+  "label": "Todo el país"
+ },
+ "editions": [
+  {
+   "id": "distribucion_v2",
+   "name": "Caso sintético",
+   "year": 2020,
+   "design": "sample",
+   "unit": "person",
+   "coverage": {
+    "level": "country",
+    "code": "00",
+    "label": "Todo el país"
+   },
+   "weight": "FACTOR",
+   "certainty": null
+  }
+ ],
+ "columns": [
+  {
+   "name": "ID",
+   "type": "VARCHAR",
+   "role": "identifier",
+   "label": "Identificador"
+  },
+  {
+   "name": "ENT",
+   "type": "VARCHAR",
+   "role": "geographic",
+   "label": "Entidad",
+   "geoLevel": "state",
+   "categories": [
+    {
+     "code": "01",
+     "label": "Entidad A",
+     "kind": "value"
+    },
+    {
+     "code": "02",
+     "label": "Entidad B",
+     "kind": "value"
+    },
+    {
+     "code": "04",
+     "label": "Entidad D",
+     "kind": "value"
+    },
+    {
+     "code": "05",
+     "label": "Entidad E",
+     "kind": "value"
+    }
+   ]
+  },
+  {
+   "name": "ESTRATO",
+   "type": "VARCHAR",
+   "role": "stratum",
+   "label": "Estrato de diseño"
+  },
+  {
+   "name": "UPM",
+   "type": "VARCHAR",
+   "role": "psu",
+   "label": "Unidad primaria de muestreo"
+  },
+  {
+   "name": "FACTOR",
+   "type": "BIGINT",
+   "role": "weight",
+   "label": "Factor de expansión"
+  },
+  {
+   "name": "EDAD",
+   "type": "BIGINT",
+   "role": "measure",
+   "label": "Edad",
+   "concept": "edad",
+   "unit": "años",
+   "missingCodes": [
+    "999"
+   ],
+   "missingCodesAreNull": true,
+   "missingCount": {
+    "distribucion_v2": 2
+   }
+  },
+  {
+   "name": "HLI",
+   "type": "VARCHAR",
+   "role": "category",
+   "label": "Condición de habla de lengua indígena",
+   "concept": "habla_lengua_indigena",
+   "categories": [
+    {
+     "code": "1",
+     "label": "Habla lengua indígena",
+     "kind": "value"
+    },
+    {
+     "code": "3",
+     "label": "No habla lengua indígena",
+     "kind": "value"
+    },
+    {
+     "code": "9",
+     "label": "No especificado",
+     "kind": "missing"
+    }
+   ],
+   "universe": "población de 3 años y más",
+   "universeRule": {
+    "column": "EDAD",
+    "min": 3
+   },
+   "notApplicableLabel": "No aplica (menores de 3 años)",
+   "missingCodes": [
+    "9"
+   ],
+   "missingCodesAreNull": false
+  }
+ ],
+ "origin": null
+}

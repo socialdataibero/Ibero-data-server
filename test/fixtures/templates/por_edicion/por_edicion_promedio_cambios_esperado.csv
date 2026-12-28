@@ -1,0 +1,13 @@
+escenario,nivel,cve,nombre,cifra,edicion_inicial,edicion_final,valor_inicial,valor_final,cambio,ee_cambio,li_cambio,ls_cambio,distinguible,unidades,motivo
+tres_ediciones,nacional,00,Todo el país,promedio,1990,2010,,10.716894977169,,,,,,años de escolaridad,la pregunta no se hizo en 1990
+tres_ediciones,nacional,00,Todo el país,promedio,2010,2020,10.716894977169,11.632958801498,0.916063824329,3.042130578058,-4.088240976576,5.920368625235,false,años de escolaridad,el cambio cabe en el margen de error
+tres_ediciones,nacional,00,Todo el país,promedio,1990,2020,,11.632958801498,,,,,,años de escolaridad,la pregunta no se hizo en 1990
+tres_ediciones,entidad,01,Entidad A,promedio,1990,2010,,10.872340425532,,,,,,años de escolaridad,la pregunta no se hizo en 1990
+tres_ediciones,entidad,01,Entidad A,promedio,2010,2020,10.872340425532,11.920000000000,1.047659574468,4.171733429550,-5.814841917142,7.910161066079,false,años de escolaridad,el cambio cabe en el margen de error
+tres_ediciones,entidad,01,Entidad A,promedio,1990,2020,,11.920000000000,,,,,,años de escolaridad,la pregunta no se hizo en 1990
+tres_ediciones,entidad,02,Entidad B,promedio,1990,2010,,10.600000000000,,,,,,años de escolaridad,la pregunta no se hizo en 1990
+tres_ediciones,entidad,02,Entidad B,promedio,2010,2020,10.600000000000,8.333333333333,-2.266666666667,6.291093449483,-12.615515391066,8.082182057732,false,años de escolaridad,el cambio cabe en el margen de error
+tres_ediciones,entidad,02,Entidad B,promedio,1990,2020,,8.333333333333,,,,,,años de escolaridad,la pregunta no se hizo en 1990
+tres_ediciones,entidad,03,Entidad C,promedio,1990,2010,,,,,,,,años de escolaridad,la pregunta no se hizo en 1990
+tres_ediciones,entidad,03,Entidad C,promedio,2010,2020,,13.250000000000,,,,,,años de escolaridad,sin dato en 2010
+tres_ediciones,entidad,03,Entidad C,promedio,1990,2020,,13.250000000000,,,,,,años de escolaridad,la pregunta no se hizo en 1990

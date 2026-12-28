@@ -1,0 +1,11 @@
+escenario,variable,edad_minima,edicion,nivel,cve,nombre,num,den,casos,promedio,ee,cv,li,ls,precision,motivo
+tres_ediciones,ESC,15,1990,nacional,00,Todo el país,,,0,,,,,,sin información,la pregunta no se hizo en 1990
+tres_ediciones,ESC,15,1990,entidad,01,Entidad A,,,0,,,,,,sin información,la pregunta no se hizo en 1990
+tres_ediciones,ESC,15,1990,entidad,02,Entidad B,,,0,,,,,,sin información,la pregunta no se hizo en 1990
+tres_ediciones,ESC,15,2010,nacional,00,Todo el país,2347.000000000000,219.000000000000,13,10.716894977169,2.747676924823,0.256387407983,6.196966435835,15.236823518503,baja,menos de 30 registros con dato de la medida
+tres_ediciones,ESC,15,2010,entidad,01,Entidad A,1022.000000000000,94.000000000000,8,10.872340425532,4.139812996650,0.380765578948,4.062348046043,17.682332805020,baja,menos de 30 registros con dato de la medida
+tres_ediciones,ESC,15,2010,entidad,02,Entidad B,1325.000000000000,125.000000000000,5,10.600000000000,3.668023991197,0.346039999170,4.566100534480,16.633899465520,baja,menos de 30 registros con dato de la medida
+tres_ediciones,ESC,15,2020,nacional,00,Todo el país,3106.000000000000,267.000000000000,14,11.632958801498,1.305691376532,0.112240694634,9.485096487102,13.780821115894,baja,menos de 30 registros con dato de la medida
+tres_ediciones,ESC,15,2020,entidad,01,Entidad A,1490.000000000000,125.000000000000,7,11.920000000000,0.515080731536,0.043211470766,11.072692196623,12.767307803377,baja,menos de 30 registros con dato de la medida
+tres_ediciones,ESC,15,2020,entidad,02,Entidad B,450.000000000000,54.000000000000,3,8.333333333333,5.111111111111,0.613333333333,-0.074444444444,16.741111111111,baja,menos de 30 registros con dato de la medida
+tres_ediciones,ESC,15,2020,entidad,03,Entidad C,1166.000000000000,88.000000000000,4,13.250000000000,0.750000000000,0.056603773585,12.016250000000,14.483750000000,baja,menos de 30 registros con dato de la medida

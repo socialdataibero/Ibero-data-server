@@ -1,0 +1,85 @@
+escenario,cuantil,nivel,cve,nombre,cifra,edicion_inicial,edicion_final,valor_inicial,valor_final,cambio,ee_cambio,li_cambio,ls_cambio,distinguible,unidades,motivo
+tres_ediciones,5,nacional,00,Todo el país,p05,1990,2010,1,1,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,5,nacional,00,Todo el país,p05,2010,2020,1,1,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,5,nacional,00,Todo el país,p05,1990,2020,1,1,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,5,entidad,01,Entidad A,p05,1990,2010,1,1,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,5,entidad,01,Entidad A,p05,2010,2020,1,1,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,5,entidad,01,Entidad A,p05,1990,2020,1,1,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,5,entidad,02,Entidad B,p05,1990,2010,1,1,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,5,entidad,02,Entidad B,p05,2010,2020,1,1,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,5,entidad,02,Entidad B,p05,1990,2020,1,1,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,5,entidad,03,Entidad C,p05,1990,2010,,,,,,,,años,sin dato en 1990
+tres_ediciones,5,entidad,03,Entidad C,p05,2010,2020,,1,,,,,,años,sin dato en 2010
+tres_ediciones,5,entidad,03,Entidad C,p05,1990,2020,,1,,,,,,años,sin dato en 1990
+tres_ediciones,10,nacional,00,Todo el país,p10,1990,2010,1,1,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,10,nacional,00,Todo el país,p10,2010,2020,1,1,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,10,nacional,00,Todo el país,p10,1990,2020,1,1,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,10,entidad,01,Entidad A,p10,1990,2010,1,1,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,10,entidad,01,Entidad A,p10,2010,2020,1,1,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,10,entidad,01,Entidad A,p10,1990,2020,1,1,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,10,entidad,02,Entidad B,p10,1990,2010,1,1,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,10,entidad,02,Entidad B,p10,2010,2020,1,1,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,10,entidad,02,Entidad B,p10,1990,2020,1,1,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,10,entidad,03,Entidad C,p10,1990,2010,,,,,,,,años,sin dato en 1990
+tres_ediciones,10,entidad,03,Entidad C,p10,2010,2020,,1,,,,,,años,sin dato en 2010
+tres_ediciones,10,entidad,03,Entidad C,p10,1990,2020,,1,,,,,,años,sin dato en 1990
+tres_ediciones,25,nacional,00,Todo el país,p25,1990,2010,3,3,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,25,nacional,00,Todo el país,p25,2010,2020,3,3,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,25,nacional,00,Todo el país,p25,1990,2020,3,3,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,25,entidad,01,Entidad A,p25,1990,2010,3,3,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,25,entidad,01,Entidad A,p25,2010,2020,3,3,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,25,entidad,01,Entidad A,p25,1990,2020,3,3,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,25,entidad,02,Entidad B,p25,1990,2010,3,3,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,25,entidad,02,Entidad B,p25,2010,2020,3,3,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,25,entidad,02,Entidad B,p25,1990,2020,3,3,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,25,entidad,03,Entidad C,p25,1990,2010,,,,,,,,años,sin dato en 1990
+tres_ediciones,25,entidad,03,Entidad C,p25,2010,2020,,3,,,,,,años,sin dato en 2010
+tres_ediciones,25,entidad,03,Entidad C,p25,1990,2020,,3,,,,,,años,sin dato en 1990
+tres_ediciones,50,nacional,00,Todo el país,p50,1990,2010,4,4,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,50,nacional,00,Todo el país,p50,2010,2020,4,4,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,50,nacional,00,Todo el país,p50,1990,2020,4,4,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,50,entidad,01,Entidad A,p50,1990,2010,4,4,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,50,entidad,01,Entidad A,p50,2010,2020,4,4,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,50,entidad,01,Entidad A,p50,1990,2020,4,4,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,50,entidad,02,Entidad B,p50,1990,2010,4,4,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,50,entidad,02,Entidad B,p50,2010,2020,4,4,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,50,entidad,02,Entidad B,p50,1990,2020,4,4,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,50,entidad,03,Entidad C,p50,1990,2010,,,,,,,,años,sin dato en 1990
+tres_ediciones,50,entidad,03,Entidad C,p50,2010,2020,,4,,,,,,años,sin dato en 2010
+tres_ediciones,50,entidad,03,Entidad C,p50,1990,2020,,4,,,,,,años,sin dato en 1990
+tres_ediciones,75,nacional,00,Todo el país,p75,1990,2010,33,33,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,75,nacional,00,Todo el país,p75,2010,2020,33,25,-8,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,75,nacional,00,Todo el país,p75,1990,2020,33,25,-8,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,75,entidad,01,Entidad A,p75,1990,2010,33,33,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,75,entidad,01,Entidad A,p75,2010,2020,33,25,-8,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,75,entidad,01,Entidad A,p75,1990,2020,33,25,-8,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,75,entidad,02,Entidad B,p75,1990,2010,38,33,-5,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,75,entidad,02,Entidad B,p75,2010,2020,33,19,-14,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,75,entidad,02,Entidad B,p75,1990,2020,38,19,-19,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,75,entidad,03,Entidad C,p75,1990,2010,,,,,,,,años,sin dato en 1990
+tres_ediciones,75,entidad,03,Entidad C,p75,2010,2020,,25,,,,,,años,sin dato en 2010
+tres_ediciones,75,entidad,03,Entidad C,p75,1990,2020,,25,,,,,,años,sin dato en 1990
+tres_ediciones,90,nacional,00,Todo el país,p90,1990,2010,60,52,-8,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,90,nacional,00,Todo el país,p90,2010,2020,52,57,5,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,90,nacional,00,Todo el país,p90,1990,2020,60,57,-3,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,90,entidad,01,Entidad A,p90,1990,2010,64,52,-12,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,90,entidad,01,Entidad A,p90,2010,2020,52,60,8,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,90,entidad,01,Entidad A,p90,1990,2020,64,60,-4,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,90,entidad,02,Entidad B,p90,1990,2010,52,57,5,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,90,entidad,02,Entidad B,p90,2010,2020,57,38,-19,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,90,entidad,02,Entidad B,p90,1990,2020,52,38,-14,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,90,entidad,03,Entidad C,p90,1990,2010,,,,,,,,años,sin dato en 1990
+tres_ediciones,90,entidad,03,Entidad C,p90,2010,2020,,57,,,,,,años,sin dato en 2010
+tres_ediciones,90,entidad,03,Entidad C,p90,1990,2020,,57,,,,,,años,sin dato en 1990
+tres_ediciones,95,nacional,00,Todo el país,p95,1990,2010,71,71,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,95,nacional,00,Todo el país,p95,2010,2020,71,60,-11,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,95,nacional,00,Todo el país,p95,1990,2020,71,60,-11,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,95,entidad,01,Entidad A,p95,1990,2010,71,71,0,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,95,entidad,01,Entidad A,p95,2010,2020,71,60,-11,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,95,entidad,01,Entidad A,p95,1990,2020,71,60,-11,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,95,entidad,02,Entidad B,p95,1990,2010,80,71,-9,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,95,entidad,02,Entidad B,p95,2010,2020,71,52,-19,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,95,entidad,02,Entidad B,p95,1990,2020,80,52,-28,,,,,años,los cuantiles no llevan error: el cambio va sin margen
+tres_ediciones,95,entidad,03,Entidad C,p95,1990,2010,,,,,,,,años,sin dato en 1990
+tres_ediciones,95,entidad,03,Entidad C,p95,2010,2020,,60,,,,,,años,sin dato en 2010
+tres_ediciones,95,entidad,03,Entidad C,p95,1990,2020,,60,,,,,,años,sin dato en 1990

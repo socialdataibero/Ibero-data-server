@@ -1,0 +1,11 @@
+escenario,rango,tramo,nivel,cve,nombre,num,den,proporcion,ee,cv,li,ls,casos,precision,motivo,ee_num,precision_num
+A_proporcion_top2_por_proporcion,1,1,entidad,04,Entidad D,176,242,0.72727273,0.04365068,0.06001968,0.65546736,0.79907809,44,alta,"",19.33907961,alta
+A_proporcion_top2_por_proporcion,2,2,entidad,02,Entidad B,110,210,0.52380952,0.16326531,0.31168831,0.2552381,0.79238095,6,baja,menos de 30 registros en el denominador,50.0,baja
+A_proporcion_top2_por_proporcion,,,entidad,otras,Otras 3 entidades,30,100,0.3,,,,,6,,suma de lo que quedó fuera: no es un dominio estimado,,
+A_proporcion_top2_por_proporcion,,,nacional,00,Todo el país (total),316,552,0.57246377,0.06400872,0.11181269,0.46716943,0.67775811,56,alta,"",54.53439282,moderada
+A_proporcion_top2_por_cantidad,1,1,entidad,04,Entidad D,176,242,0.72727273,0.04365068,0.06001968,0.65546736,0.79907809,44,alta,"",19.33907961,alta
+A_proporcion_top2_por_cantidad,2,2,entidad,02,Entidad B,110,210,0.52380952,0.16326531,0.31168831,0.2552381,0.79238095,6,baja,menos de 30 registros en el denominador,50.0,baja
+A_proporcion_top2_por_cantidad,,,entidad,otras,Otras 3 entidades,30,100,0.3,,,,,6,,suma de lo que quedó fuera: no es un dominio estimado,,
+A_proporcion_top2_por_cantidad,,,nacional,00,Todo el país (total),316,552,0.57246377,0.06400872,0.11181269,0.46716943,0.67775811,56,alta,"",54.53439282,moderada
+B_distribucion_top1_con_otras,1,1,entidad,04,Entidad D,264,864,0.30555556,0.02712647,0.08877753,0.26093252,0.3501786,98,alta,"",19.59591794,alta
+B_distribucion_top1_con_otras,,,entidad,otras,Otras 4 entidades,600,864,0.69444444,,,,,98,,suma de lo que quedó fuera: no es un dominio estimado,,
