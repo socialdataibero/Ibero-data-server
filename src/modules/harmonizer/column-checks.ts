@@ -35,11 +35,16 @@ export function sqlString(value: string): string {
   return `'${value.replace(/'/g, "''")}'`;
 }
 
-/** Matches declared codes with the same whitespace handling as harmonization. */
+/**
+ * Matches declared codes with the same whitespace handling as harmonization. A value equal to a
+ * code once trimmed contains that code, so only those values are trimmed: trimming every cell of
+ * a national source took most of the time of a template.
+ */
 export function matchesCodesSql(value: string, codes: string[]): string {
-  return codes.length > 0
-    ? `${jsTrimSql(`CAST(${value} AS VARCHAR)`)} IN (${codes.map(sqlString).join(', ')})`
-    : 'false';
+  if (codes.length === 0) return 'false';
+  const text = `coalesce(CAST(${value} AS VARCHAR), '')`;
+  const candidate = codes.map((c) => `contains(${text}, ${sqlString(c)})`).join(' OR ');
+  return `(CASE WHEN ${candidate} THEN ${jsTrimNullableSql(text)} IN (${codes.map(sqlString).join(', ')}) ELSE false END)`;
 }
 
 function sqlList(values: string[]): string {

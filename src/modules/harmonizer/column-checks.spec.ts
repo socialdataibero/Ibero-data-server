@@ -10,6 +10,7 @@ import {
   codeCountQuery,
   columnTypeQuery,
   inferredType,
+  matchesCodesSql,
   mergeFacts,
   notFittingQuery,
   readColumnTypeResult,
@@ -122,6 +123,26 @@ describe('column-checks: DuckDB gives what the JavaScript rules give', () => {
   });
 
   const codeSets: string[][] = [[], ['99'], ['999', 'NE'], ['9', '1.5', 'abc'], ['1e309', '0123', '-0']];
+
+  it('matches a code in the cells equal to it once trimmed by JavaScript, and in no other', async () => {
+    const spaces = JS_WHITESPACE_CODES.map((c) => String.fromCodePoint(c));
+    const cells = [
+      null, ...BATTERY, '9', '99', '19', '9 9', 'no', 'no sabe', "d'9", "d'",
+      ...spaces.flatMap((w) => [w, `${w}9`, `9${w}`, `${w}${w}9${w}`, `9${w}9`, `x${w}9`, `${w}d'${w}`]),
+    ];
+    const instance = await DuckDBInstance.create(':memory:');
+    const connection = await instance.connect();
+    try {
+      for (const codes of [['9'], ['9', '99'], ['no sabe', "d'"], [''], [' 9'], ['no está'], []]) {
+        const from = `(SELECT unnest([${cells.map((c) => (c === null ? 'NULL' : sqlString(c))).join(', ')}]) AS v)`;
+        const rows = (await connection.runAndReadAll(`SELECT v, ${matchesCodesSql('v', codes)} FROM ${from}`)).getRowsJson();
+        expect(rows).toEqual(cells.map((c) => [c, codes.includes((c ?? '').trim())]));
+      }
+    } finally {
+      connection.closeSync();
+      instance.closeSync();
+    }
+  });
 
   it('suggested type and "all fit", with and without missing codes', async () => {
     const checks: ColumnTypeCheck[] = [];
