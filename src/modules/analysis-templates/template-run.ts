@@ -1,6 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { quoteIdent } from '../analysis/recipe.js';
-import { jsTrimNullableSql, matchesCodesSql } from '../harmonizer/column-checks.js';
+import { jsTrimNullableSql } from '../harmonizer/column-checks.js';
 import {
   ratioEstimatesSql,
   readRatioEstimates,
@@ -8,6 +8,15 @@ import {
   type RatioQuery,
 } from '../analysis/standard-error.js';
 import { checkBreakdownCategories, checkCellCount, checkCells, combinations, origin, resolveBreakdowns } from './breakdowns.js';
+import { codeSql, inUniverse, isMissingSql, lit, notMissing, ruleSql, valueSql } from './column-sql.js';
+import {
+  conditionBaseSql,
+  conditionMetSql,
+  conditionMissingSql,
+  resolveCondition,
+  type Condition,
+  type ConditionInput,
+} from './conditions.js';
 import { distributionEstimatesSql } from './distribution-estimates.js';
 import { finalStep, type NoDesign, type Precision } from './final-step.js';
 import {
@@ -18,6 +27,7 @@ import {
   type VariableMetadataColumn,
 } from './template-metadata.js';
 import {
+  CONDITION_ROLES,
   overCategoryLimit,
   findTemplate,
   type InputSpec,
@@ -36,7 +46,7 @@ import {
 export interface TemplateRequest {
   templateId: string;
   variable?: string;
-  conditions?: string[];
+  conditions?: ConditionInput[];
   measure?: string;
   group?: string | null;
   /** Variables that split every figure further; the result has each combination and its «Todos». */
@@ -57,7 +67,7 @@ export interface ResultRow {
   nombre: string;
   grupo_codigo: string | null;
   grupo: string | null;
-  /** Distribution category code or proportion condition variable, independent of its label. */
+  /** Distribution category code or proportion condition id (`Condition.id`), independent of its label. */
   corte_codigo: string | null;
   corte: string | null;
   /** Category code of each breakdown (by column); `null` is «Todos» and `''` an empty cell. */
@@ -118,7 +128,7 @@ export interface TemplateResult {
   edition: TemplateEdition;
   inputs: {
     variable: string | null;
-    conditions: string[];
+    conditions: ConditionInput[];
     measure: string | null;
     group: string | null;
     breakdowns: string[];
@@ -144,10 +154,6 @@ export interface PlannedQuery {
   read(rows: unknown[][]): unknown;
 }
 
-const lit = (value: string) => `'${value.replace(/'/g, "''")}'`;
-/** SQL of the value of a column: the column itself, or its expression (groups of a measure). */
-const valueSql = (column: VariableMetadataColumn) => column.expression ?? quoteIdent(column.name);
-const code = (column: VariableMetadataColumn) => `CAST(${valueSql(column)} AS VARCHAR)`;
 /** Leaves names in capitals (a variable without a description, e.g. "HLENGUA") as they are. */
 const lowerFirst = (s: string) => (/^.[A-ZÁÉÍÓÚÑ0-9_]/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
 const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -155,24 +161,6 @@ const count = (n: number) => new Intl.NumberFormat('es-MX').format(n);
 
 function bad(code: string, message: string, params?: Record<string, unknown>): never {
   throw new BadRequestException({ code, message, ...(params ? { params } : {}) });
-}
-
-/** `col NOT IN (missing codes)`, or nothing when there are none or they are included. */
-function notMissing(column: VariableMetadataColumn, include: boolean): string {
-  const codes = column.missingCodes ?? [];
-  return include || codes.length === 0 ? '' : ` AND NOT (${matchesCodesSql(valueSql(column), codes)})`;
-}
-
-/** The universe rule of `column` as SQL (`EDAD >= 15`, false without a value), or `null`. */
-function ruleSql(column: VariableMetadataColumn): string | null {
-  const rule = column.universeRule;
-  return rule ? `COALESCE(TRY_CAST(${quoteIdent(rule.column)} AS DOUBLE) >= ${Number(rule.min)}, false)` : null;
-}
-
-/** In the universe of `column`: it was asked (not empty) and, with a rule, the rule holds. */
-function inUniverse(column: VariableMetadataColumn): string {
-  const rule = ruleSql(column);
-  return `${valueSql(column)} IS NOT NULL${rule ? ` AND ${rule}` : ''}`;
 }
 
 /** A group's key: its value, or empty ("no aplica") outside its universe rule. */
@@ -198,7 +186,7 @@ interface Plan {
   template: TemplateDefinition;
   metadata: VariableMetadata;
   variable: VariableMetadataColumn | null;
-  conditions: VariableMetadataColumn[];
+  conditions: Condition[];
   measure: VariableMetadataColumn | null;
   group: VariableMetadataColumn | null;
   breakdowns: VariableMetadataColumn[];
@@ -260,14 +248,19 @@ export function planTemplate(request: TemplateRequest, metadata: VariableMetadat
   const spec = (name: string) => template.inputs.find((i) => i.name === name);
 
   const conditionSpec = spec('conditions');
-  let conditions: VariableMetadataColumn[] = [];
+  let conditions: Condition[] = [];
   if (conditionSpec) {
-    const names = [...new Set(request.conditions ?? [])];
+    const resolved = (request.conditions ?? []).map((input) => {
+      // The name alone means "yes", so it needs a yes/no variable; values and ranges do not.
+      const takes = typeof input === 'string' ? conditionSpec : { ...conditionSpec, roles: CONDITION_ROLES };
+      return resolveCondition(input, resolveInput(takes, typeof input === 'string' ? input : input.variable, metadata)!);
+    });
+    // The same condition twice is one, however it was written.
+    conditions = [...new Map(resolved.map((c) => [c.id, c])).values()];
     const { min, max } = conditionSpec.multiple!;
-    if (names.length < min || names.length > max) {
+    if (conditions.length < min || conditions.length > max) {
       bad('template_input_count', `Choose between ${min} and ${max} conditions.`, { input: 'conditions', min, max });
     }
-    conditions = names.map((n) => resolveInput(conditionSpec, n, metadata)!);
   }
   const variableSpec = spec('variable');
   const variable = variableSpec ? resolveInput(variableSpec, request.variable, metadata) : null;
@@ -275,7 +268,7 @@ export function planTemplate(request: TemplateRequest, metadata: VariableMetadat
   const measure = measureSpec ? resolveInput(measureSpec, request.measure, metadata) : null;
   const group = resolveInput(spec('group')!, request.group, metadata);
 
-  const main = [...conditions, variable, measure].filter((c): c is VariableMetadataColumn => c !== null);
+  const main = [...conditions.map((c) => c.column), variable, measure].filter((c): c is VariableMetadataColumn => c !== null);
   const breakdowns = resolveBreakdowns(
     request.breakdowns ?? [],
     spec('breakdowns')!.roles,
@@ -367,13 +360,12 @@ function ratioSetsOf(plan: Plan, split: VariableMetadataColumn[]): RatioSet[] {
 
   if (plan.template.id === 'proportion') {
     return plan.conditions.flatMap((c) => {
-      const rule = ruleSql(c);
-      const y = `${rule ? `${rule} AND ` : ''}${code(c)} = ${lit(c.positiveValue!)}${notMissing(c, false)}`;
-      const den = `${inUniverse(c)}${notMissing(c, plan.include)}`;
+      const y = conditionMetSql(c);
+      const den = conditionBaseSql(c, plan.include);
       return [
-        both(`own:${c.name}`, { source: 'data', y, x: den, cases: den }),
+        both(`own:${c.id}`, { source: 'data', y, x: den, cases: den }),
         // The count does not depend on the universe, so its error comes with the whole population.
-        both(`total:${c.name}`, { source: 'data', y, x: 'true', cases: 'true', total: true }),
+        both(`total:${c.id}`, { source: 'data', y, x: 'true', cases: 'true', total: true }),
       ];
     });
   }
@@ -389,18 +381,14 @@ function ratioSetsOf(plan: Plan, split: VariableMetadataColumn[]): RatioSet[] {
   ];
 }
 
-/** A "not specified" code inside the column's universe. */
-function isMissingSql(column: VariableMetadataColumn): string {
-  const codes = column.missingCodes ?? [];
-  const rule = ruleSql(column);
-  return codes.length === 0
-    ? 'false'
-    : `${matchesCodesSql(valueSql(column), codes)}${rule ? ` AND ${rule}` : ''}`;
-}
-
 /** The variables a plan estimates with (not the ones it is split by). */
 function estimated(plan: Plan): VariableMetadataColumn[] {
-  return [plan.variable, plan.measure, ...plan.conditions].filter((c) => c !== null);
+  return [plan.variable, plan.measure, ...conditionColumns(plan)].filter((c) => c !== null);
+}
+
+/** The variables of the conditions, each once: two age ranges are one variable. */
+function conditionColumns(plan: Plan): VariableMetadataColumn[] {
+  return [...new Set(plan.conditions.map((c) => c.column))];
 }
 
 /**
@@ -445,8 +433,8 @@ function estimateQueries(plan: Plan): { sets: RatioSet[]; queries: PlannedQuery[
     const domains = plan.group ? [plan.group, ...plan.breakdowns] : plan.breakdowns;
     const missing = isMissingSql(v);
     const category = plan.include && v.missingCodes?.length
-      ? `CASE WHEN ${missing} THEN ${jsTrimNullableSql(code(v))} ELSE ${code(v)} END`
-      : code(v);
+      ? `CASE WHEN ${missing} THEN ${jsTrimNullableSql(codeSql(v))} ELSE ${codeSql(v)} END`
+      : codeSql(v);
     const query: PlannedQuery = {
       sql: distributionEstimatesSql({
         ...plan.design,
@@ -467,8 +455,8 @@ function estimateQueries(plan: Plan): { sets: RatioSet[]; queries: PlannedQuery[
       if (q) queries.push({ sql: ratioEstimatesSql(q), read: (rows) => readRatioEstimates(q, rows) });
     }
   }
-  for (const c of plan.conditions) {
-    const missing = isMissingSql(c);
+  for (const c of conditionColumns(plan)) {
+    const missing = conditionMissingSql(c);
     queries.push({
       sql: missing === 'false' ? 'SELECT 0' : `SELECT COUNT(*) FILTER (WHERE ${missing}) FROM data`,
       read: (rows) => Number(rows[0]?.[0] ?? 0),
@@ -672,24 +660,27 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
   // Records of the whole file left out of a mean for having no value of the measure.
   let meanExcluded = 0;
   if (template.id === 'proportion') {
-    indicator = plan.conditions.map((c) => c.positiveLabel ?? c.label).join(' y ');
-    for (const c of plan.conditions) {
-      const own = estimates.get(`own:${c.name}`)!;
-      const total = estimates.get(`total:${c.name}`)!;
-      const positive = c.positiveLabel ?? c.label;
+    indicator = plan.conditions.map((c) => c.label).join(' y ');
+    for (const condition of plan.conditions) {
+      const { id, column: c, label: positive } = condition;
+      const own = estimates.get(`own:${id}`)!;
+      const total = estimates.get(`total:${id}`)!;
       // Preserve established labels unless another condition makes the wording ambiguous.
       const ambiguous = metadata.columns.some((other) => other.name !== c.name && other.role === c.role &&
         (other.positiveLabel ?? other.label) === positive);
       const sameLabel = ambiguous && metadata.columns.some((other) => other.name !== c.name && other.label === c.label);
       const label = `${c.label}${sameLabel ? ` (${c.name})` : ''}`;
-      const criterio = `${ambiguous ? `${label}: ${positive}` : positive}, ${c.universe ?? 'toda la población'}`;
+      // Two conditions the user called the same are told apart by their id.
+      const repeated = plan.conditions.some((other) =>
+        other.id !== id && other.label === positive && (other.column === c || !ambiguous));
+      const criterio = `${ambiguous ? `${label}: ${positive}` : positive}${repeated ? ` (${id})` : ''}, ${c.universe ?? 'toda la población'}`;
       const build = ({ estimate: o, groupCode, desagregaciones }: Figure, t: Figure['estimate'] | undefined): ResultRow => ({
         ...base,
         indicador: indicator,
         criterio,
         ...place(groupCode),
         ...groupColumns(groupCode),
-        corte_codigo: c.name,
+        corte_codigo: id,
         corte: null,
         desagregaciones,
         ...figures(c, groupCode, o, t),
@@ -757,7 +748,7 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
     edition: metadata.editionInfo,
     inputs: {
       variable: plan.variable?.name ?? null,
-      conditions: plan.conditions.map((c) => c.name),
+      conditions: plan.conditions.map((c) => c.input),
       measure: plan.measure?.name ?? null,
       group: group?.name ?? null,
       breakdowns: plan.breakdowns.map((c) => c.name),
@@ -846,9 +837,9 @@ function texts(
   const sample = metadata.design === 'sample';
 
   if (template.id === 'proportion') {
-    const labels = plan.conditions.map((c) => lowerFirst(c.positiveLabel ?? c.label));
+    const labels = plan.conditions.map((c) => lowerFirst(c.label));
     const missing = missingCounts.reduce((a, b) => a + b, 0);
-    const names = plan.conditions.map((c) => lowerFirst(c.label)).join(' y ');
+    const names = conditionColumns(plan).map((c) => lowerFirst(c.label)).join(' y ');
     return {
       title: `${indicator}${byGroup}`,
       question: `¿Qué proporción de las ${people}${inEach} cumple: ${labels.join(', ')}?`,
@@ -916,7 +907,7 @@ function warnings(plan: Plan, rows: ResultRow[], missingDesign: boolean): Templa
     'Las cifras marcadas tienen precisión baja: en esos grupos la muestra de la fuente es pequeña (coeficiente de variación de 30% o más, o menos de 30 registros).';
 
   if (template.id === 'proportion') {
-    const universes = new Set(plan.conditions.map((c) => c.universe ?? ''));
+    const universes = new Set(plan.conditions.map((c) => c.column.universe ?? 'toda la población'));
     if (universes.size > 1) {
       out.push({
         code: 'different_universes',

@@ -43,6 +43,9 @@ export interface TemplateDefinition {
 
 const GROUP_ROLES: VariableRole[] = ['geographic', 'category', 'ordinal', 'dichotomous'];
 
+/** What a condition written with its values or ranges takes; its name alone, only a yes/no variable. */
+export const CONDITION_ROLES: VariableRole[] = ['dichotomous', 'category', 'ordinal', 'measure'];
+
 const group = (help: string): InputSpec => ({
   name: 'group',
   label: 'Por grupo (opcional)',

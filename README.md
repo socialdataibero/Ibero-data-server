@@ -492,9 +492,21 @@ Templates (`templateId`):
 
 | `templateId` | Name | Inputs | Value |
 | --- | --- | --- | --- |
-| `proportion` | Proporción | `conditions` (1 to 6 `dichotomous` columns), optional `group` | `num / den` for each condition, and `num / den_total` |
+| `proportion` | Proporción | `conditions` (1 to 6, see below), optional `group` | `num / den` for each condition, and `num / den_total` |
 | `distribution` | Distribución | `variable` (`category`, `ordinal`, `dichotomous` or `geographic`, up to 30 categories), optional `group` | `num / den` for each category |
 | `weighted_mean` | Promedio | `measure` (`measure`), optional `group` | `num / den`, in the unit of the measure |
+
+Each item of `conditions` is the name of a `dichotomous` column, which stands for its `positiveValue`, or an object as the contracts write it:
+
+```json
+{ "variable": "EDAD", "rangos": [[0, 14], [65, null]], "etiqueta": "En edad de dependencia" }
+{ "variable": "ESCOLARIDAD", "valores": ["2", "3"] }
+```
+
+- `valores` takes codes of a `dichotomous`, `category` or `ordinal` column; `rangos`, pairs of whole numbers of a `measure`, both ends included, where `null` is no limit. An object has one of the two, joined with OR. Each condition is a figure of its own: they are never joined with each other. `etiqueta` (optional, up to 200 characters) replaces the label written from the choice.
+- `corte_codigo` identifies the condition: the column name for a yes/no variable (also when written as `valores` with its positive value), and otherwise the column with its choice (`EDAD[0,14][65,]`, `ESCOLARIDAD=["2","3"]`), so a variable can be in several conditions. The same condition twice counts once. `inputs.conditions` returns them as they were sent.
+- Errors: `400 validation_error` for one that is not written like this (a range backwards, both keys, an unknown key); `400 template_condition_kind` (`params: { variable, expected }`) for `rangos` outside a measure or `valores` in one; `400 template_condition_value_unknown` (`params: { variable, values }`) for codes that are not in the column's catalog or mean "not specified".
+- `GET .../templates` still lists only the `dichotomous` columns as options of `conditions`: the web app does not offer values or ranges yet.
 
 `group` takes a `geographic`, `category`, `ordinal` or `dichotomous` column with up to 50 categories; a `geographic` one has no limit, with or without a catalog. `breakdowns` takes up to 3 columns (`category`, `ordinal` or `dichotomous`), each with up to 30 categories. `missing` (`exclude`, the default, or `include`) applies to the conditions of a proportion and to the variable of a distribution; a measure always leaves out its "not specified" codes and empty cells.
 
@@ -502,7 +514,7 @@ With `breakdowns`, the limit is 50,000 cells per condition, distribution or mean
 
 How each figure is computed (`w` is the expansion factor, 1 in a census):
 
-- **Proportion.** `num` = Σ w of the rows with the condition's `positiveValue`. `den` = Σ w of the rows in the universe (not empty), without its `missingCodes` when they are excluded. `den_total` = Σ w of every row of the group: the same for every condition, and the "not specified" choice does not change it.
+- **Proportion.** `num` = Σ w of the rows in the universe that meet the condition; a "not specified" answer never does, not even when its code is inside a range. `den` = Σ w of the rows in the universe (not empty), without its `missingCodes` when they are excluded. `den_total` = Σ w of every row of the group: the same for every condition, and the "not specified" choice does not change it. In a condition over a measure asked to everyone (no `universeRule`, and no `universe` or one that starts with "toda"), or over its groups, an empty cell is "not specified", not outside the universe: it leaves `den` with `exclude` and counts in it with `include`.
 - **Distribution.** For each category: `num` = Σ w of its rows; `den` = Σ w of the rows in the universe of the variable (without its `missingCodes` when they are excluded), so the categories of a group add up to `den`. A group with nobody in the universe has no rows.
 - **Weighted mean.** `num` = Σ w × value and `den` = Σ w, over the rows with a value that is not a missing code. `casos` = those records.
 - **Records.** `casos` = the records of the source behind `den`, how much data a figure rests on (in a distribution, the same for every category of a group). In a proportion `casos_total` = those behind `den_total`. In a proportion and a distribution `casos_num` = those behind `num`. The columns that do not apply are `null`.
@@ -556,7 +568,7 @@ The answer:
 - The rows use the column names of the proposal's result table (section 3.6), because they are also the CSV the user downloads. They bring the figure, interval and precision of both bases of a proportion, so switching between them does not ask the server again and the web app computes none of it. In a published analysis `ee`, `li` and `ls` of a proportion (and their `_total`) are in percentage points, like `porcentaje`; `cv` stays a fraction.
 - A `geographic` group goes in `nivel`, `cve` and `nombre`; any other group in `grupo_codigo` and `grupo` (`Todos` in the total row), with its empty cells as `notApplicableLabel`. The categories of a distribution go in `corte_codigo` and `corte`.
 - `texts`, `bases` and the `message` of `warnings` are Spanish content copied from the contracts, already filled in. A warning with `base` is only true of that base of a proportion. Warning codes: `census_source`, `precision_not_available`, `different_universes`, `missing_no_effect`, `empty_universe`, `extreme_proportions`, `low_precision` (some figure has `precision` `baja`).
-- Errors: `404 template_not_found`, `400 template_no_metadata`, `template_edition_required`, `template_edition_unknown`, `template_input_required`, `template_input_count`, `template_input_unknown`, `template_input_role_mismatch`, `template_too_many_categories`, `template_variable_in_two_roles`, `template_factor_required`, plus `404 resource_not_found` and `404 resource_file_missing`.
+- Errors: `404 template_not_found`, `400 template_no_metadata`, `template_edition_required`, `template_edition_unknown`, `template_input_required`, `template_input_count`, `template_input_unknown`, `template_input_role_mismatch`, `template_condition_kind`, `template_condition_value_unknown`, `template_too_many_categories`, `template_variable_in_two_roles`, `template_factor_required`, plus `404 resource_not_found` and `404 resource_file_missing`.
 
 ## Public catalog
 

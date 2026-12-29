@@ -4,6 +4,7 @@ import { parse } from 'csv-parse/sync';
 import { describe, expect, it } from 'vitest';
 import { AnalysisService } from '../analysis/analysis.service.js';
 import { parseSourceMetadata } from '../harmonizer/source-metadata.js';
+import type { ConditionRange } from './conditions.js';
 import { templateMetadata } from './template-metadata.js';
 import { runTemplate, type ResultRow, type TemplateRequest } from './template-run.js';
 
@@ -104,6 +105,15 @@ describe('second-round fixtures', () => {
       });
     });
 
+    it('proportion of 60 years and more, a range of EDAD: every column of the expected file', async () => {
+      const conditions = [{ variable: 'EDAD', rangos: [[60, null]] as ConditionRange[] }];
+      expectSame(
+        await run('proporcion_v3', { templateId: 'proportion', conditions, group: 'ENT', missing }),
+        expectedRows('proporcion_v3/proporcion_v3_esperado.csv',
+          (r) => r.escenario === escenario && r.criterio.startsWith('De 60 años y más')),
+      );
+    });
+
     describe('distribution of HLI', () => {
       const load = async () => ({
         rows: await run('distribucion_v2', { templateId: 'distribution', variable: 'HLI', group: 'ENT', missing }),
@@ -115,6 +125,22 @@ describe('second-round fixtures', () => {
         expectSame(rows, expected);
       });
     });
+  });
+
+  // The two sides of the ratios by age, before the template that divides them (ticket 9).
+  it.each<[string, ConditionRange[], ConditionRange[]]>([
+    ['Razón de dependencia', [[0, 14], [65, null]], [[15, 64]]],
+    ['Índice de envejecimiento', [[60, null]], [[0, 14]]],
+  ])('numerator and denominator of «%s»', async (indicator, above, below) => {
+    const expected = expectedRows('razon/razon_esperado.csv', (r) =>
+      r.escenario === 'excluir' && r.indicador === indicator && r.criterio === 'Población total' && r.sexo === 'Todos');
+    const counts = async (rangos: ConditionRange[]) => {
+      const rows = await run('razon', { templateId: 'proportion', conditions: [{ variable: 'edad', rangos }], group: 'entidad' });
+      return Object.fromEntries(rows.map((r) => [r.es_total ? '00' : r.cve, r.num]));
+    };
+    const side = (name: 'num' | 'den') => Object.fromEntries(expected.map((r) => [r.cve, Number(r[name])]));
+    expect(await counts(above)).toEqual(side('num'));
+    expect(await counts(below)).toEqual(side('den'));
   });
 
   it('weighted mean of EDAD: every column of the expected file', async () => {
@@ -138,9 +164,8 @@ describe('second-round fixtures', () => {
   });
 
   describe('pending', () => {
-    it.todo('ticket 5: proportion «De 60 años y más» (a range of EDAD) of proporcion_v3');
     it.todo('ticket 8: primeros_n_v2');
-    it.todo('ticket 9: razon (ticket 5: its ranges; ticket 6: person 32; ticket 7: persons 21, 23 and 30)');
+    it.todo('ticket 9: razon (ticket 6: person 32; ticket 7: persons 21, 23 and 30)');
     it.todo('ticket 10: embudo');
     it.todo('ticket 11: combinaciones');
     it.todo('ticket 12: brecha');
