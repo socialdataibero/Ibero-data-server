@@ -498,7 +498,7 @@ Templates (`templateId`):
 | `templateId` | Name | Inputs | Value |
 | --- | --- | --- | --- |
 | `proportion` | Proporción | `conditions` (1 to 6, see below), optional `group` | `num / den` for each condition, and `num / den_total` |
-| `distribution` | Distribución | `variable` (`category`, `ordinal`, `dichotomous` or `geographic`, up to 30 categories), optional `group` | `num / den` for each category |
+| `distribution` | Distribución de la población | `variable` (`category`, `ordinal`, `dichotomous` or `geographic`, up to 30 categories), optional `group` | `num / den` for each category |
 | `weighted_mean` | Promedio | `measure` (`measure`), optional `group` | `num / den`, in the unit of the measure |
 
 Each item of `conditions` is the name of a `dichotomous` column, which stands for its `positiveValue`, or an object as the contracts write it:
@@ -511,9 +511,11 @@ Each item of `conditions` is the name of a `dichotomous` column, which stands fo
 - `valores` takes codes of a `dichotomous`, `category` or `ordinal` column; `rangos`, pairs of whole numbers of a `measure`, both ends included, where `null` is no limit. An object has one of the two, joined with OR. Each condition is a figure of its own: they are never joined with each other. `etiqueta` (optional, up to 200 characters) replaces the label written from the choice.
 - `corte_codigo` identifies the condition: the column name for a yes/no variable (also when written as `valores` with its positive value), and otherwise the column with its choice (`EDAD[0,14][65,]`, `ESCOLARIDAD=["2","3"]`), so a variable can be in several conditions. The same condition twice counts once. `inputs.conditions` returns them as they were sent.
 - Errors: `400 validation_error` for one that is not written like this (a range backwards, both keys, an unknown key); `400 template_condition_kind` (`params: { variable, expected }`) for `rangos` outside a measure or `valores` in one; `400 template_condition_value_unknown` (`params: { variable, values }`) for codes that are not in the column's catalog or mean "not specified".
-- `GET .../templates` still lists only the `dichotomous` columns as options of `conditions`: the web app does not offer values or ranges yet.
+- In `GET .../templates`, the input `conditions` has the `dichotomous` columns in `options` (their name alone is a condition) and, in `variables`, every column a condition can be written with: `{ column, label, role, universe, unit, hasMissingCodes, categories }`, where `categories` are its valid answers in catalog order (`[]` in a measure, which takes ranges). Columns of codes without a catalog and the groups of a measure are not listed. A resource without yes/no variables can use the template if it has any of these.
 
 `group` takes a `geographic`, `category`, `ordinal` or `dichotomous` column with up to 50 categories; a `geographic` one has no limit, with or without a catalog. `breakdowns` takes up to 3 columns (`category`, `ordinal` or `dichotomous`), each with up to 30 categories. `missing` (`exclude`, the default, or `include`) applies to the conditions of a proportion and to the variable of a distribution; a measure always leaves out its "not specified" codes and empty cells.
+
+`lowPrecision` (`mark`, the default, or `omit`) says what to do with the figures whose `precision` is `baja`. With `omit` the figure, its `ee`, `cv`, `li` and `ls` are `null`, and `precision` and `motivo` stay to say why; the records and the denominators stay too. Each figure is judged by itself: a percentage can be kept where its count `num` is omitted, and the other way around. An omitted mean takes its `num` with it, because `num / den` would give it back. It is part of the request, so a published analysis keeps the empty cells.
 
 With `breakdowns`, the limit is 50,000 cells per condition, distribution or mean. The server estimates the count from the catalog before querying the Parquet. It multiplies the number of eligible series categories by the levels of each selected group or breakdown, allowing for empty keys and marginal totals. A distribution also checks the observed count after aggregating the keys and before building its result cells or computing their sampling variance. A count above the limit returns HTTP 400 with `code: "template_too_many_cells"` and `params: { cells, cap }`. The client can use that code to ask the user to remove a breakdown.
 
@@ -546,10 +548,10 @@ The answer:
 
 ```json
 {
-  "template": { "id": "proportion", "version": 1, "contract": "proporcion@2", "name": "Proporción" },
+  "template": { "id": "proportion", "version": 3, "contract": "proporcion@3", "name": "Proporción" },
   "source": { "title": "Censo 2000, …", "design": "sample", "unitPlural": "personas" },
   "edition": { "id": "2c1b17a3-…", "name": "Muestra censal 2000 (Aguascalientes)", "year": 2000 },
-  "inputs": { "variable": null, "conditions": ["HLENGUA"], "measure": null, "group": "CVE_MUN", "missing": "exclude" },
+  "inputs": { "variable": null, "conditions": ["HLENGUA"], "measure": null, "group": "CVE_MUN", "missing": "exclude", "lowPrecision": "mark" },
   "dimensions": {
     "group": { "column": "nombre", "codeColumn": "cve", "label": "Municipio", "role": "geographic" },
     "series": { "column": "criterio", "codeColumn": "criterio", "label": "Condición" }
@@ -558,7 +560,7 @@ The answer:
   "bases": [{ "id": "own", "label": "Universo propio", "note": "…", "description": "…" }],
   "texts": { "title": "Habla lengua indígena por municipio", "question": "…", "note": "…", "missing": "Se excluyen del total 266 registros…" },
   "warnings": [{ "code": "low_precision", "base": "own", "message": "…" }],
-  "charts": { "recommended": "barras_horizontales", "compatible": ["barras_horizontales", "lollipop", "tabla"] },
+  "charts": { "recommended": "barras_horizontales", "compatible": ["barras_horizontales", "lollipop", "tabla"], "order": "catalog" },
   "rows": [{
     "fuente": "Censo 2000", "edicion": 2000, "indicador": "Habla lengua indígena",
     "criterio": "Habla lengua indígena, población de 5 años y más",
@@ -573,7 +575,9 @@ The answer:
 
 - The rows use the column names of the proposal's result table (section 3.6), because they are also the CSV the user downloads. They bring the figure, interval and precision of both bases of a proportion, so switching between them does not ask the server again and the web app computes none of it. In a published analysis `ee`, `li` and `ls` of a proportion (and their `_total`) are in percentage points, like `porcentaje`; `cv` stays a fraction.
 - A `geographic` group goes in `nivel`, `cve` and `nombre`; any other group in `grupo_codigo` and `grupo` (`Todos` in the total row), with its empty cells as `notApplicableLabel`. The categories of a distribution go in `corte_codigo` and `corte`.
-- `texts`, `bases` and the `message` of `warnings` are Spanish content copied from the contracts, already filled in. A warning with `base` is only true of that base of a proportion. Warning codes: `census_source`, `precision_not_available`, `different_universes`, `missing_no_effect`, `empty_universe`, `extreme_proportions`, `low_precision` (some figure has `precision` `baja`).
+- `texts`, `bases` and the `message` of `warnings` are Spanish content copied from the contracts, already filled in. A warning with `base` is only true of that base of a proportion. Warning codes: `census_source`, `precision_not_available`, `different_universes`, `missing_no_effect`, `empty_universe`, `extreme_proportions`, `low_precision` (some figure has `precision` `baja`) or, with `omit`, `low_precision_omitted` and `low_precision_counts_omitted` (how many figures and counts were left empty). `empty_universe` names the groups, up to three.
+- `template.version` and `contract` follow the contracts of the second round (`proporcion@3`, `distribucion@2`, `promedio_ponderado@2`; before 2026-12-29, version 1). A saved analysis keeps the version it was made with.
+- `charts.order` is how the bars start: `catalog` when what they are of (the group or, without one, the variable) is `geographic` or `ordinal`, and otherwise `value`, from the largest.
 - Errors: `404 template_not_found`, `400 template_no_metadata`, `template_edition_required`, `template_edition_unknown`, `template_input_required`, `template_input_count`, `template_input_unknown`, `template_input_role_mismatch`, `template_condition_kind`, `template_condition_value_unknown`, `template_too_many_categories`, `template_variable_in_two_roles`, `template_factor_required`, plus `404 resource_not_found` and `404 resource_file_missing`.
 
 ## Public catalog

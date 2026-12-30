@@ -139,7 +139,7 @@ function rangeText([from, to]: ConditionRange, unit?: string): string {
  * A measure asked to everyone (the age), or its groups: an empty cell is an answer that was not
  * specified. In any other variable it is a question that was not asked, outside the universe.
  */
-function emptyIsMissing(column: VariableMetadataColumn): boolean {
+export function emptyIsMissing(column: VariableMetadataColumn): boolean {
   const measured = column.role === 'measure' || column.cutFrom !== undefined;
   const asked = column.questionUniverse ?? column.universe;
   return measured && !column.universeRule && (asked === undefined || /^toda/i.test(asked));

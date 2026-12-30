@@ -17,9 +17,9 @@ const SCALED = new Set<string>(['ee', 'ee_total', 'li', 'ls', 'li_total', 'ls_to
 const PRECISION_COLUMNS = ['precision', 'motivo', 'precision_total', 'motivo_total', 'precision_num', 'motivo_num'] as const;
 const CASE_COLUMNS = ['casos', 'casos_total', 'casos_num'] as const;
 
-function share(num: number | null, den: number | null, scale: number): number | null {
-  if (num === null || den === null || den === 0) return null;
-  return Math.round((num / den) * scale * 100) / 100;
+/** Rounded to two decimals; an empty figure stays empty even when its `num` and `den` are there. */
+function rounded(value: number | null, scale: number): number | null {
+  return value === null ? null : Math.round(value * scale * 100) / 100;
 }
 
 /**
@@ -67,8 +67,8 @@ export function templateTable(result: TemplateResult): TemplateTable {
       row[`desag_${b.column.toLowerCase()}`] =
         code === null ? 'Todos' : (b.categories.find((c) => c.code === code)?.label ?? code);
     }
-    row[valueColumn] = share(r.num, r.den, proportion ? 100 : 1);
-    if (withTotal) row.porcentaje_total = share(r.num, r.den_total, 100);
+    row[valueColumn] = rounded(proportion ? r.proporcion : r.promedio, proportion ? 100 : 1);
+    if (withTotal) row.porcentaje_total = rounded(r.proporcion_total, 100);
     for (const c of numbers) {
       const scaled = proportion && SCALED.has(c);
       row[c] = scaled && r[c] !== null ? (r[c] as number) * 100 : r[c];

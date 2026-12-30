@@ -54,6 +54,11 @@ export interface FinalStep {
   motivo: string;
 }
 
+/** The step of a figure of low precision the user chose not to see: empty, and it still says why. */
+export function omitLowPrecision(step: FinalStep): FinalStep {
+  return step.precision === 'baja' ? { ...step, value: null, se: null, cv: null, li: null, ls: null } : step;
+}
+
 const WORDS: Record<FigureKind, { empty: string; few: string; zero: string; same: string }> = {
   proportion: {
     empty: 'sin registros en el denominador',

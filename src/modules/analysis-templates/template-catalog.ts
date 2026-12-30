@@ -1,11 +1,12 @@
 import { MAX_BREAKDOWNS, origin } from './breakdowns.js';
+import { emptyIsMissing } from './conditions.js';
 import type { VariableMetadata, VariableMetadataColumn, VariableRole } from './template-metadata.js';
 
 /**
  * The three base templates of the proposal (section 7), written in code for the demo. In the full
  * plan they become JSON contracts checked against their schema and read by a generic orchestrator
  * (`planes-pendientes/plantillas-analisis.md`, phase 5). Names, descriptions and texts are copied
- * from the contracts in `propuesta_plantillas/`, in Spanish because they are shown as they are.
+ * from the contracts of the second round (`plantillas_pt2`, ticket 8), in Spanish because they are shown as they are.
  */
 
 export const TEMPLATE_IDS = ['distribution', 'proportion', 'weighted_mean'] as const;
@@ -13,6 +14,8 @@ export type TemplateId = (typeof TEMPLATE_IDS)[number];
 
 export type InputName = 'variable' | 'conditions' | 'measure' | 'group' | 'breakdowns';
 export type MissingChoice = 'exclude' | 'include';
+/** What to do with a figure of low precision: show it with a mark, or leave its cell empty. */
+export type LowPrecisionChoice = 'mark' | 'omit';
 
 export interface InputSpec {
   name: InputName;
@@ -29,7 +32,7 @@ export interface InputSpec {
 
 export interface TemplateDefinition {
   id: TemplateId;
-  version: 1;
+  version: number;
   /** `<id>@<version>` of the contract it comes from. */
   contract: string;
   name: string;
@@ -69,8 +72,8 @@ const breakdowns: InputSpec = {
 export const TEMPLATES: TemplateDefinition[] = [
   {
     id: 'proportion',
-    version: 1,
-    contract: 'proporcion@2',
+    version: 3,
+    contract: 'proporcion@3',
     name: 'Proporción',
     description:
       'Para una o varias condiciones, cuántas unidades las cumplen y qué proporción representan, con dos bases a elegir: el universo propio de cada condición o la población total.',
@@ -79,7 +82,7 @@ export const TEMPLATES: TemplateDefinition[] = [
       {
         name: 'conditions',
         label: 'Condiciones',
-        help: 'Qué se cuenta. Sólo se ofrecen variables de sí o no.',
+        help: 'Qué se cuenta: variables de sí o no, o condiciones armadas con los valores o el rango de otra variable.',
         roles: ['dichotomous'],
         optional: false,
         multiple: { min: 1, max: 6 },
@@ -91,9 +94,9 @@ export const TEMPLATES: TemplateDefinition[] = [
   },
   {
     id: 'distribution',
-    version: 1,
-    contract: 'distribucion@1',
-    name: 'Distribución',
+    version: 2,
+    contract: 'distribucion@2',
+    name: 'Distribución de la población',
     description:
       'Cuántas unidades hay en cada categoría de una variable y qué parte del total representa cada una.',
     purpose: 'part_of_whole',
@@ -113,8 +116,8 @@ export const TEMPLATES: TemplateDefinition[] = [
   },
   {
     id: 'weighted_mean',
-    version: 1,
-    contract: 'promedio_ponderado@1',
+    version: 2,
+    contract: 'promedio_ponderado@2',
     name: 'Promedio',
     description:
       'El valor promedio de una medida, ponderado por el factor de expansión, en total o para cada grupo.',
@@ -150,16 +153,30 @@ export interface InputOption {
   origin: string;
 }
 
+/** A variable a condition can be written with: some of its categories or, in a measure, ranges. */
+export interface ConditionVariable {
+  column: string;
+  label: string;
+  role: VariableRole;
+  universe: string | null;
+  unit: string | null;
+  /** Records without an answer can be left out or counted in its base. */
+  hasMissingCodes: boolean;
+  /** Its valid answers in catalog order; empty in a measure. */
+  categories: { code: string; label: string }[];
+}
+
 export interface TemplateListing {
   id: TemplateId;
-  version: 1;
+  version: number;
   contract: string;
   name: string;
   description: string;
   compatible: boolean;
   /** Why it cannot be used with this resource (`code` for the web, `message` in English). */
   reason: { code: string; message: string } | null;
-  inputs: (InputSpec & { options: InputOption[] })[];
+  /** `variables`: only in `conditions`. */
+  inputs: (InputSpec & { options: InputOption[]; variables?: ConditionVariable[] })[];
   missing: { input: 'variable' | 'conditions'; options: MissingChoice[]; default: MissingChoice } | null;
 }
 
@@ -184,16 +201,38 @@ export function inputOptions(input: InputSpec, metadata: VariableMetadata): Inpu
       label: c.label,
       role: c.role,
       categoryCount: c.categories?.length ?? null,
-      hasMissingCodes: (c.missingCodes?.length ?? 0) > 0,
+      hasMissingCodes: hasMissing(c),
       universe: c.universe ?? null,
       origin: origin(c),
     }));
 }
 
+const hasMissing = (c: VariableMetadataColumn) => (c.missingCodes?.length ?? 0) > 0;
+
+/** The variables of the file a condition can be written with. Groups of a measure go as ranges of it. */
+function conditionVariables(metadata: VariableMetadata): ConditionVariable[] {
+  return metadata.columns
+    .filter((c) => CONDITION_ROLES.includes(c.role) && c.cutFrom === undefined)
+    .map((c) => ({
+      column: c.name,
+      label: c.label,
+      role: c.role,
+      universe: c.universe ?? null,
+      unit: c.unit ?? null,
+      hasMissingCodes: hasMissing(c) || emptyIsMissing(c),
+      categories: c.role === 'measure' ? [] : (c.categories ?? []).filter((k) => !c.missingCodes?.includes(k.code)),
+    }))
+    .filter((c) => c.role === 'measure' || c.categories.length > 0);
+}
+
 /** Every template, with what it needs and whether this resource has it (section 2.3, step 1). */
 export function listTemplates(metadata: VariableMetadata | null): TemplateListing[] {
   return TEMPLATES.map((t) => {
-    const inputs = t.inputs.map((input) => ({ ...input, options: metadata ? inputOptions(input, metadata) : [] }));
+    const inputs = t.inputs.map((input) => ({
+      ...input,
+      options: metadata ? inputOptions(input, metadata) : [],
+      ...(input.name === 'conditions' ? { variables: metadata ? conditionVariables(metadata) : [] } : {}),
+    }));
     let reason: TemplateListing['reason'] = null;
     if (!metadata) {
       reason = {
@@ -207,7 +246,7 @@ export function listTemplates(metadata: VariableMetadata | null): TemplateListin
         message: 'This source is a sample and has no expansion factor declared.',
       };
     } else {
-      const lacking = inputs.find((i) => !i.optional && i.options.length === 0);
+      const lacking = inputs.find((i) => !i.optional && i.options.length === 0 && !i.variables?.length);
       if (lacking) {
         reason = {
           code: 'template_input_unavailable',

@@ -50,6 +50,11 @@ export class PreviewTemplateDto {
   @IsIn(['exclude', 'include'], { message: 'missing must be exclude or include.' })
   missing?: 'exclude' | 'include';
 
+  /** `omit` leaves the figures of low precision empty; without it they are shown with a mark. */
+  @IsOptional()
+  @IsIn(['mark', 'omit'], { message: 'lowPrecision must be mark or omit.' })
+  lowPrecision?: 'mark' | 'omit';
+
   /** The edition of the analysis (an id of `editions`), needed when the resource has several. */
   @IsOptional()
   @ValidateIf((_, value) => value !== null)

@@ -18,7 +18,7 @@ import {
   type ConditionInput,
 } from './conditions.js';
 import { distributionEstimatesSql } from './distribution-estimates.js';
-import { finalStep, type NoDesign, type Precision } from './final-step.js';
+import { finalStep, omitLowPrecision, type FinalStepInput, type NoDesign, type Precision } from './final-step.js';
 import {
   columnOf,
   columnWithRole,
@@ -31,6 +31,7 @@ import {
   overCategoryLimit,
   findTemplate,
   type InputSpec,
+  type LowPrecisionChoice,
   type MissingChoice,
   type TemplateDefinition,
 } from './template-catalog.js';
@@ -52,6 +53,7 @@ export interface TemplateRequest {
   /** Variables that split every figure further; the result has each combination and its «Todos». */
   breakdowns?: string[];
   missing?: MissingChoice;
+  lowPrecision?: LowPrecisionChoice;
   /** The edition of the analysis, when the resource has several (`template_edition_required`). */
   edition?: string | null;
 }
@@ -72,7 +74,10 @@ export interface ResultRow {
   corte: string | null;
   /** Category code of each breakdown (by column); `null` is «Todos» and `''` an empty cell. */
   desagregaciones: Record<string, string | null>;
-  /** `num` and the denominators are `null` only in a figure «sin información». */
+  /**
+   * `null` in a figure «sin información»; `num`, also when low precision is omitted and it is the
+   * one that has it (in a mean, when the mean has it: `num` ÷ `den` would give it back).
+   */
   num: number | null;
   den: number | null;
   den_total: number | null;
@@ -133,6 +138,7 @@ export interface TemplateResult {
     group: string | null;
     breakdowns: string[];
     missing: MissingChoice | null;
+    lowPrecision: LowPrecisionChoice;
   };
   /** Which result columns are what, so a chart can be built without reading the template. */
   dimensions: {
@@ -144,7 +150,8 @@ export interface TemplateResult {
   bases: { id: Base | 'both'; label: string; note: string; description: string }[] | null;
   texts: { title: string; question: string; note: string; missing: string | null };
   warnings: TemplateWarning[];
-  charts: { recommended: string; compatible: string[] };
+  /** `order`: how the bars start, as in the catalog or from the largest figure. */
+  charts: { recommended: string; compatible: string[]; order: 'catalog' | 'value' };
   rows: ResultRow[];
 }
 
@@ -192,6 +199,7 @@ interface Plan {
   breakdowns: VariableMetadataColumn[];
   include: boolean;
   missing: MissingChoice | null;
+  lowPrecision: LowPrecisionChoice;
   design: Pick<RatioQuery, 'weight' | 'stratum' | 'psu' | 'certainty'>;
 }
 
@@ -319,6 +327,7 @@ export function planTemplate(request: TemplateRequest, metadata: VariableMetadat
     breakdowns,
     include,
     missing,
+    lowPrecision: request.lowPrecision ?? 'mark',
     design: {
       weight: sample ? quoteIdent(weight!.name) : null,
       stratum: withDesign ? quoteIdent(stratum!.name) : null,
@@ -616,17 +625,19 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
     const unknown = groupCode !== null && (noInformation.get(groupCode)?.has(column.name) ?? false);
     const kind = template.id === 'weighted_mean' ? 'mean' : 'proportion';
     const shared = { noDesign, noInformation: unknown };
-    const own = finalStep({ kind, num: e.y, den: e.x, se: e.se, cases: e.cases, ...shared });
+    const step = (input: FinalStepInput) =>
+      plan.lowPrecision === 'omit' ? omitLowPrecision(finalStep(input)) : finalStep(input);
+    const own = step({ kind, num: e.y, den: e.x, se: e.se, cases: e.cases, ...shared });
     const total = whole
-      ? finalStep({ kind, num: whole.y, den: whole.x, se: whole.se, cases: whole.cases, ...shared })
+      ? step({ kind, num: whole.y, den: whole.x, se: whole.se, cases: whole.cases, ...shared })
       : null;
     // The count comes with the whole population in a proportion, and with its category otherwise.
     const counted = whole ?? e;
     const number = counted.casesY === undefined
       ? null
-      : finalStep({ kind: 'count', num: counted.y, den: 0, se: counted.seY ?? null, cases: counted.casesY, ...shared });
+      : step({ kind: 'count', num: counted.y, den: 0, se: counted.seY ?? null, cases: counted.casesY, ...shared });
     return {
-      num: unknown ? null : e.y,
+      num: unknown || (number ? number.value === null : own.precision === 'baja' && own.value === null) ? null : e.y,
       den: unknown ? null : e.x,
       den_total: unknown ? null : (whole?.x ?? null),
       ee: own.se,
@@ -754,6 +765,7 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
       group: group?.name ?? null,
       breakdowns: plan.breakdowns.map((c) => c.name),
       missing: plan.missing,
+      lowPrecision: plan.lowPrecision,
     },
     dimensions: {
       group: group
@@ -786,7 +798,7 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
     bases: template.id === 'proportion' ? proportionBases(plan) : null,
     texts: texts(plan, indicator, missingCounts, meanExcluded),
     warnings: warnings(plan, rows, missingDesign),
-    charts: charts(plan),
+    charts: { ...charts(plan), order: chartOrder(plan) },
     rows,
   };
 }
@@ -803,21 +815,21 @@ function proportionBases(plan: Plan): TemplateResult['bases'] {
     {
       id: 'own',
       label: 'Universo propio',
-      note: `Cada criterio sobre su propio universo. ${method}`,
+      note: `Cada condición sobre su propio universo. ${method}`,
       description:
         'Cada porcentaje se calcula sobre la población a la que se le hizo esa pregunta. Son cifras correctas por separado, pero no se pueden sumar ni comparar como si se refirieran a la misma población.',
     },
     {
       id: 'total',
       label: 'Población total',
-      note: `Todos los criterios sobre la población total. ${method}`,
+      note: `Todas las condiciones sobre la población total. ${method}`,
       description:
         'Todos los porcentajes se calculan sobre la población total para que sean comparables. Las condiciones que sólo se preguntan a una parte de la población aparecen más bajas que sobre su propio universo.',
     },
     {
       id: 'both',
       label: 'Ambas',
-      note: `Cada criterio sobre su propio universo y sobre la población total. ${method}`,
+      note: `Cada condición sobre su propio universo y sobre la población total. ${method}`,
       description:
         'Cada condición aparece dos veces: sobre su propio universo y sobre la población total. La diferencia entre ambas indica cuánto pesa el universo de la pregunta.',
     },
@@ -860,7 +872,7 @@ function texts(
     const notSpecified = Math.min(m.missingCount ?? 0, excluded);
     return {
       title: `${m.label} promedio${byGroup}`,
-      question: `¿Cuál es la ${lowerFirst(m.label)} promedio de las ${people}${inEach}?`,
+      question: `¿Cuál es el promedio de ${lowerFirst(m.label)} de las ${people}${inEach}?`,
       note: sample
         ? 'Promedio ponderado con factor de expansión, calculado sólo con quienes tienen dato.'
         : 'Promedio calculado sólo con quienes tienen dato.',
@@ -890,6 +902,23 @@ function texts(
   };
 }
 
+/** The groups of `rows` by name («A, B y C»), or how many when they are more than three. */
+function domainNames(plan: Plan, rows: ResultRow[]): string {
+  const names = new Set(
+    rows.map((r) =>
+      [
+        plan.group?.role === 'geographic' ? r.nombre : (r.grupo ?? r.nombre),
+        ...plan.breakdowns.flatMap((c) => {
+          const code = r.desagregaciones[c.name];
+          return code === null ? [] : [labelOf(c, code)];
+        }),
+      ].join(' · '),
+    ),
+  );
+  if (names.size > 3) return `${count(names.size)} grupos`;
+  return [...names].map((name) => `«${name}»`).join(', ').replace(/, (?=[^,]*$)/, ' y ');
+}
+
 function warnings(plan: Plan, rows: ResultRow[], missingDesign: boolean): TemplateWarning[] {
   const out: TemplateWarning[] = [];
   const { metadata, template } = plan;
@@ -903,9 +932,25 @@ function warnings(plan: Plan, rows: ResultRow[], missingDesign: boolean): Templa
     });
   }
 
-  const low = (pick: (r: ResultRow) => Precision | null) => rows.some((r) => pick(r) === 'baja');
-  const lowMessage =
-    'Las cifras marcadas tienen precisión baja: en esos grupos la muestra de la fuente es pequeña (coeficiente de variación de 30% o más, o menos de 30 registros).';
+  const omit = plan.lowPrecision === 'omit';
+  const lowPrecision = (pick: (r: ResultRow) => Precision | null, only?: Base) => {
+    const low = rows.filter((r) => pick(r) === 'baja').length;
+    if (low === 0) return;
+    out.push({
+      ...(omit
+        ? {
+            code: 'low_precision_omitted',
+            message: `${low === 1 ? 'Se omitió 1 cifra' : `Se omitieron ${count(low)} cifras`} de precisión baja; la tabla indica cuáles y por qué.`,
+          }
+        : {
+            code: 'low_precision',
+            message:
+              'Las cifras marcadas tienen precisión baja: en esos grupos la muestra de la fuente es pequeña (coeficiente de variación de 30% o más, o menos de 30 registros en el denominador).',
+          }),
+      ...(only ? { base: only } : {}),
+    });
+  };
+  const empty = rows.filter((r) => r.den === 0 && (template.id !== 'proportion' || (r.den_total ?? 0) > 0));
 
   if (template.id === 'proportion') {
     const universes = new Set(plan.conditions.map((c) => c.column.universe ?? 'toda la población'));
@@ -917,35 +962,52 @@ function warnings(plan: Plan, rows: ResultRow[], missingDesign: boolean): Templa
       });
     }
     out.push({ code: 'missing_no_effect', base: 'total', message: 'El botón de no especificados no cambia la cifra con esta base.' });
-    if (rows.some((r) => r.den === 0 && (r.den_total ?? 0) > 0)) {
+    if (empty.length > 0) {
       out.push({
         code: 'empty_universe',
         base: 'own',
-        message: 'En algunos grupos nadie pertenece al universo de la pregunta: se muestran como «sin dato», no como 0%.',
+        message: `En ${domainNames(plan, empty)} nadie pertenece al universo de la condición: la proporción sobre su universo no se puede calcular y la celda queda vacía.`,
       });
     }
-    for (const [b, den] of [
-      ['own', (r: ResultRow) => r.den ?? 0],
-      ['total', (r: ResultRow) => r.den_total ?? 0],
+    for (const [b, share] of [
+      ['own', (r: ResultRow) => r.proporcion],
+      ['total', (r: ResultRow) => r.proporcion_total],
     ] as const) {
-      if (sample && rows.some((r) => !r.es_total && den(r) > 0 && (r.num === 0 || r.num === den(r)))) {
+      if (sample && rows.some((r) => !r.es_total && (share(r) === 0 || share(r) === 1))) {
         out.push({
           code: 'extreme_proportions',
           base: b,
           message: 'En algunos grupos la proporción es 0% o 100%: su error estándar es 0 y su precisión no está definida.',
         });
       }
-      if (low((r) => (b === 'own' ? r.precision : r.precision_total))) {
-        out.push({ code: 'low_precision', base: b, message: lowMessage });
-      }
+      lowPrecision((r) => (b === 'own' ? r.precision : r.precision_total), b);
     }
-  } else if (low((r) => r.precision)) {
-    out.push({ code: 'low_precision', message: lowMessage });
+  } else {
+    if (template.id === 'weighted_mean' && empty.length > 0) {
+      out.push({
+        code: 'empty_universe',
+        message: `En ${domainNames(plan, empty)} nadie tiene dato de la medida: el promedio no se puede calcular y la celda queda vacía.`,
+      });
+    }
+    lowPrecision((r) => r.precision);
+  }
+  // A count can have low precision when its percentage does not.
+  const counts = omit ? rows.filter((r) => r.precision_num === 'baja').length : 0;
+  if (counts > 0) {
+    out.push({
+      code: 'low_precision_counts_omitted',
+      message: `${counts === 1 ? 'Se omitió 1 conteo' : `Se omitieron ${count(counts)} conteos`} de precisión baja; la tabla indica cuáles y por qué.`,
+    });
   }
   return out;
 }
 
-function charts(plan: Plan): TemplateResult['charts'] {
+/** What the bars are of (the group or, without one, the categories) keeps its order when it has one. */
+function chartOrder({ group, variable }: Plan): 'catalog' | 'value' {
+  return ['geographic', 'ordinal'].includes((group ?? variable)?.role ?? '') ? 'catalog' : 'value';
+}
+
+function charts(plan: Plan): Omit<TemplateResult['charts'], 'order'> {
   const grouped = plan.group !== null;
   if (plan.template.id === 'proportion') {
     return grouped

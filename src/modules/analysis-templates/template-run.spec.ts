@@ -572,6 +572,72 @@ describe('breakdowns over the Census 2000 sample', () => {
   });
 });
 
+describe('figures of low precision', () => {
+  const FIGURES = [
+    ['precision', ['proporcion', 'ee', 'cv', 'li', 'ls']],
+    ['precision_total', ['proporcion_total', 'ee_total', 'cv_total', 'li_total', 'ls_total']],
+    ['precision_num', ['num', 'ee_num', 'cv_num', 'li_num', 'ls_num']],
+  ] as const;
+
+  it.each<TemplateRequest>([
+    { templateId: 'proportion', conditions: ['HLENGUA'], group: 'CVE_MUN', breakdowns: ['SEXO'] },
+    { templateId: 'distribution', variable: 'ESCOLARIDAD', group: 'CVE_MUN' },
+  ])('$templateId: omitting empties each low figure by itself and nothing else', async (request) => {
+    const marked = await run(request);
+    const omitted = await run({ ...request, lowPrecision: 'omit' });
+    const expectedRows = marked.rows.map((r) => {
+      const row: Record<string, unknown> = { ...r };
+      for (const [precision, columns] of FIGURES) if (r[precision] === 'baja') for (const c of columns) row[c] = null;
+      return row;
+    });
+    // Two runs of DuckDB can differ in the last digits of a sum.
+    const rounded = (rows: object[]) =>
+      rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === 'number' ? Number(v.toPrecision(9)) : v])));
+    expect(rounded(omitted.rows)).toEqual(rounded(expectedRows));
+    const low = marked.rows.filter((r) => r.precision === 'baja').length;
+    expect(low).toBeGreaterThan(1);
+    // A share can be kept where its count is omitted.
+    expect(omitted.rows.some((r) => r.num === null && r.proporcion !== null)).toBe(true);
+    expect(omitted.warnings.map((w) => w.code)).not.toContain('low_precision');
+    expect(omitted.warnings.find((w) => w.code === 'low_precision_omitted' && w.base !== 'total')?.message).toBe(
+      `Se omitieron ${low} cifras de precisión baja; la tabla indica cuáles y por qué.`,
+    );
+    expect([marked.inputs.lowPrecision, omitted.inputs.lowPrecision]).toEqual(['mark', 'omit']);
+  });
+
+  it('an omitted mean takes its sum with it, which would give it back', async () => {
+    const view = "SELECT 'a' AS CVE_MUN, 10 AS EDAD, 1 AS FACTOR, 'e' AS ESTRATO, 'u' || range AS UPM FROM range(5)";
+    const columns = metadata.columns.filter((c) => ['CVE_MUN', 'EDAD', 'FACTOR', 'ESTRATO', 'UPM'].includes(c.name));
+    const small = { ...metadata, columns, fileColumns: columns.map((c) => c.name) };
+    const { rows } = await runSynthetic(view, { templateId: 'weighted_mean', measure: 'EDAD', lowPrecision: 'omit' }, small);
+    expect(rows[0]).toMatchObject({ num: null, promedio: null, precision: 'baja', den: 5, casos: 5 });
+  });
+});
+
+describe('what the page starts with', () => {
+  it.each<[TemplateRequest, 'catalog' | 'value']>([
+    [{ templateId: 'proportion', conditions: ['HLENGUA'], group: 'CVE_MUN' }, 'catalog'],
+    [{ templateId: 'proportion', conditions: ['HLENGUA'], group: 'SEXO' }, 'value'],
+    [{ templateId: 'distribution', variable: 'ESCOLARIDAD' }, 'catalog'],
+    [{ templateId: 'distribution', variable: 'SEXO' }, 'value'],
+  ])('bars of %o start in order: %s', async (request, order) => {
+    expect((await run(request)).charts.order).toBe(order);
+  });
+
+  it('a condition can be written with every variable of answers or numbers, without its missing codes', () => {
+    const conditions = listTemplates(metadata)[0].inputs.find((i) => i.name === 'conditions')!;
+    const roles = new Set(conditions.variables!.map((v) => v.role));
+    expect([...roles].every((r) => ['dichotomous', 'category', 'ordinal', 'measure'].includes(r))).toBe(true);
+    const age = conditions.variables!.find((v) => v.column === 'EDAD')!;
+    expect(age).toMatchObject({ role: 'measure', categories: [], hasMissingCodes: true });
+    const schooling = conditions.variables!.find((v) => v.column === 'ESCOLARIDAD')!;
+    const missing = metadata.columns.find((c) => c.name === 'ESCOLARIDAD')!.missingCodes!;
+    expect(schooling.categories.length).toBeGreaterThan(1);
+    expect(schooling.categories.some((c) => missing.includes(c.code))).toBe(false);
+    expect(conditions.variables!.some((v) => metadata.columns.find((c) => c.name === v.column)!.cutFrom)).toBe(false);
+  });
+});
+
 describe('template choices', () => {
   it('offers each input only the variables with a role it accepts', () => {
     const [proportion, distribution, mean] = listTemplates(metadata);

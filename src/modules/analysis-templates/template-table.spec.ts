@@ -17,8 +17,8 @@ const result = (kind: 'proportion' | 'mean', rows: ResultRow[], breakdowns: Temp
 describe('templateTable', () => {
   it('adds the percentage, drops empty columns and labels breakdowns', () => {
     const t = templateTable(result('proportion', [
-      row({ desagregaciones: { SEXO: null } }),
-      row({ desagregaciones: { SEXO: '2' }, num: 1, den: 3, es_total: false }),
+      row({ desagregaciones: { SEXO: null }, proporcion: 0.125 }),
+      row({ desagregaciones: { SEXO: '2' }, num: 1, den: 3, proporcion: 1 / 3, es_total: false }),
       row({ desagregaciones: { SEXO: '2' }, num: 0, den: 0, es_total: false }),
     ], [{ column: 'SEXO', label: 'Sexo', categories: [{ code: '2', label: 'Mujer' }] }]));
 
@@ -30,8 +30,8 @@ describe('templateTable', () => {
   });
 
   it('uses the mean as is, and the total base when there is one', () => {
-    expect(templateTable(result('mean', [row({ num: 300, den: 4 })])).rows[0].promedio).toBe(75);
-    const t = templateTable(result('proportion', [row({ den_total: 1000 })]));
+    expect(templateTable(result('mean', [row({ num: 300, den: 4, promedio: 75 })])).rows[0].promedio).toBe(75);
+    const t = templateTable(result('proportion', [row({ den_total: 1000, proporcion: 0.125, proporcion_total: 0.025 })]));
     expect(t.rows[0]).toMatchObject({ porcentaje: 12.5, porcentaje_total: 2.5 });
     expect(templateTable(result('proportion', [row({ ee: 0.012 })])).rows[0].ee).toBeCloseTo(1.2);
   });
@@ -42,6 +42,11 @@ describe('templateTable', () => {
     ])).rows;
     expect(saved).toMatchObject({ li: 10, ls: 15, cv: 0.2, li_num: 20, precision: 'moderada', porcentaje: null });
     expect(templateTable(result('mean', [row({ li: 4, ls: 5 })])).rows[0]).toMatchObject({ li: 4, ls: 5 });
+  });
+
+  it('an omitted figure stays empty although its count and its base are there', () => {
+    const [saved] = templateTable(result('proportion', [row({ precision: 'baja', motivo: 'coeficiente de variación de 30% o más' })])).rows;
+    expect(saved).toMatchObject({ porcentaje: null, num: 25, den: 200, motivo: 'coeficiente de variación de 30% o más' });
   });
 
   it('keeps the error of the count in people and the three record counts as integers', () => {
