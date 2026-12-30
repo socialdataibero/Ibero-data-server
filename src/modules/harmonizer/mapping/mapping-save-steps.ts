@@ -20,6 +20,7 @@ export interface CanonicalRef {
   name: string;
   description: string | null;
   dataType: string | null;
+  concept: string | null;
 }
 
 export interface SavedMapping {
@@ -124,6 +125,25 @@ export function mappingCollisions(resolved: ResolvedColumn[]): string[][] {
   return [...columnsByCanonical.values()].filter(
     (columns) => columns.length > 1,
   );
+}
+
+/**
+ * The first two canonicals of the edition with the same concept (`variable-role.ts`), or `null`.
+ * Each was described when they were not mapped to the same edition.
+ */
+export function repeatedConcept(
+  resolved: ResolvedColumn[],
+  byId: Map<string, CanonicalRef>,
+): { concept: string; variables: [string, string] } | null {
+  const byConcept = new Map<string, string>();
+  for (const { canonicalId } of resolved) {
+    const canonical = canonicalId === null ? undefined : byId.get(canonicalId);
+    if (!canonical?.concept) continue;
+    const other = byConcept.get(canonical.concept);
+    if (other !== undefined) return { concept: canonical.concept, variables: [other, canonical.name] };
+    byConcept.set(canonical.concept, canonical.name);
+  }
+  return null;
 }
 
 export interface MappingChanges {

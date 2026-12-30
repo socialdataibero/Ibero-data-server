@@ -79,6 +79,10 @@ export class SaveVariableAnalysisDto {
   positiveValue?: string | null;
 
   @IsOptional()
+  @IsString({ message: 'concept must be a string or null.' })
+  concept?: string | null;
+
+  @IsOptional()
   @IsString({ message: 'geoLevel must be a string or null.' })
   geoLevel?: string | null;
 

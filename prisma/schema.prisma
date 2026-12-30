@@ -315,6 +315,9 @@ model HarmonizerCanonicalVariable {
   indicatorRule     Json?
   /// Dichotomous: the code that counts as "yes".
   positiveValue     String?
+  /// What it measures, from the closed list `CONCEPTS` of `variable-role.ts` (`edad`, `sexo`…):
+  /// templates find a variable by it, whatever its name. At most one variable per edition.
+  concept           String?
   /// Geographic: its territorial level (`geoLevel` of `variable-role.ts`).
   geoLevel          String?
   /// Measure: its unit, e.g. "años".

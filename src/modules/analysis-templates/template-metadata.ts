@@ -1,4 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
+import { sameCanonicalName } from '../harmonizer/canonical-name.js';
+import { CONCEPTS, type Concept } from '../harmonizer/variables/variable-role.js';
 import { cutColumn } from './measure-cuts.js';
 import type {
   SourceMetadata,
@@ -86,6 +88,8 @@ export interface VariableMetadata {
   columns: VariableMetadataColumn[];
   /** Every column of the file, described or not (a universe rule may point to any of them). */
   fileColumns: string[];
+  /** The column (one of `columns`) that has each concept in this edition; see `conceptColumns`. */
+  concepts: Partial<Record<Concept, string>>;
   /** The edition the analysis is about, and the other editions of the file. */
   editionInfo: TemplateEdition;
   editions: TemplateEdition[];
@@ -232,6 +236,29 @@ function withRuleTexts(
 }
 
 /**
+ * The column of each concept in an edition: the one the harmonizer gave it or, in resources saved
+ * without concepts, the one with that very name. A concept is not looked for by name once some
+ * column of the file has it, nor in a column that has another concept.
+ */
+function conceptColumns(
+  metadata: SourceMetadata,
+  edition: SourceMetadataEdition,
+  described: VariableMetadataColumn[],
+): VariableMetadata['concepts'] {
+  const usable = new Set(described.map((c) => c.name));
+  return Object.fromEntries(
+    CONCEPTS.flatMap((concept) => {
+      const declared = metadata.columns.filter((c) => c.concept === concept);
+      const found =
+        declared.length > 1
+          ? edition.concepts?.[concept]
+          : (declared[0] ?? metadata.columns.find((c) => !c.concept && sameCanonicalName(c.name, concept)))?.name;
+      return found && usable.has(found) ? [[concept, found]] : [];
+    }),
+  );
+}
+
+/**
  * What the templates read about one edition of a resource (see `VariableMetadata`), or `null` when
  * the resource has no source metadata or the edition has no design or unit (editions uploaded
  * before they were asked). Only columns with a role are described. The expansion factor is the
@@ -288,6 +315,7 @@ export function templateMetadata(
       : { level: 'total', code: '', label: 'Total' },
     columns,
     fileColumns: metadata.columns.map((c) => c.name),
+    concepts: conceptColumns(metadata, edition, columns),
     editionInfo: editionOf(edition),
     editions: metadata.editions.map(editionOf),
     certainty:

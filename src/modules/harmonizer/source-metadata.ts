@@ -189,6 +189,11 @@ export interface SourceMetadataEdition {
   /** Retained missing codes by column when the edition differs from the resource's union. */
   missingCodes?: Record<string, string[]>;
   /**
+   * Only for a concept that several columns of the file have, each in other editions: the one of
+   * this edition, or `null`. Any other concept is that of the column (`columns[].concept`).
+   */
+  concepts?: Record<string, string | null>;
+  /**
    * Which strata of this edition were enumerated completely: the column with the sample role
    * `certainty` and its codes as they are in the file (after the recoding). A stratum where one
    * of its records has one of those codes adds nothing to the variance. `null`: none declared
@@ -253,6 +258,8 @@ export interface SourceMetadataColumn {
   categories?: SourceMetadataCategory[];
   /** Dichotomous: the code that counts as "yes". */
   positiveValue?: string;
+  /** What it measures (`Concept` of `variable-role.ts`), to find it whatever its name. */
+  concept?: string;
   /** Label of an empty cell when the column splits a result. */
   notApplicableLabel?: string;
   /** Measure: its unit ("años"). */
@@ -372,6 +379,13 @@ export function buildSourceMetadata(input: MetadataInput): SourceMetadata | null
     return role && roles.every((r) => r === role) && isOneOf(SOURCE_ROLES, role) ? role : undefined;
   };
 
+  const columnsByConcept = new Map<string, string[]>();
+  for (const name of headers) {
+    const concept = variables.get(name)?.analysis.concept;
+    if (concept) columnsByConcept.set(concept, [...(columnsByConcept.get(concept) ?? []), name]);
+  }
+  const sharedConcepts = [...columnsByConcept].filter(([, names]) => names.length > 1);
+
   return {
     version: 2,
     title: input.survey.name,
@@ -393,6 +407,8 @@ export function buildSourceMetadata(input: MetadataInput): SourceMetadata | null
         const own = c.missingCodesAreNull ? [] : c.missingCodes;
         return retainedCodesOf(c.canon).some((code) => !own.includes(code)) ? [[c.canon, own]] : [];
       }));
+      const concepts = Object.fromEntries(sharedConcepts.map(([concept, names]) =>
+        [concept, names.find((name) => e.columns.some((c) => c.canon === name)) ?? null]));
       return {
         id: e.id,
         name: e.name,
@@ -403,6 +419,7 @@ export function buildSourceMetadata(input: MetadataInput): SourceMetadata | null
         weight,
         ...roles,
         ...(Object.keys(missingCodes).length > 0 ? { missingCodes } : {}),
+        ...(sharedConcepts.length > 0 ? { concepts } : {}),
         certainty:
           certain && (certain.certaintyCodes?.length ?? 0) > 0
             ? {
@@ -437,6 +454,7 @@ export function buildSourceMetadata(input: MetadataInput): SourceMetadata | null
         ...(a?.indicatorRule ? { indicatorRule: { column: a.indicatorRule.variable, min: a.indicatorRule.min } } : {}),
         ...(variable && variable.categories.length > 0 ? { categories: variable.categories } : {}),
         ...(a?.positiveValue ? { positiveValue: a.positiveValue } : {}),
+        ...(a?.concept ? { concept: a.concept } : {}),
         ...(notApplicableLabel ? { notApplicableLabel } : {}),
         ...(a?.unit ? { unit: a.unit } : {}),
         ...(a?.geoLevel ? { geoLevel: a.geoLevel } : {}),
@@ -584,6 +602,7 @@ function readColumn(c: unknown): SourceMetadataColumn | null {
     ...rule('indicatorRule'),
     ...(categories ? { categories } : {}),
     ...text('positiveValue'),
+    ...text('concept'),
     ...text('notApplicableLabel'),
     ...text('unit'),
     ...(isOneOf(GEO_LEVEL_NAMES, c.geoLevel) ? { geoLevel: c.geoLevel } : {}),
@@ -599,6 +618,9 @@ function readEdition(e: unknown): SourceMetadataEdition | null {
   if (coverage === undefined) return null;
   if (e.missingCodes !== undefined &&
     (!isRecord(e.missingCodes) || !Object.values(e.missingCodes).every(isStringList))) return null;
+  const { concepts } = e;
+  if (concepts !== undefined &&
+    (!isRecord(concepts) || !Object.values(concepts).every((c) => c === null || isText(c)))) return null;
   return {
     id: e.id,
     name: isText(e.name) ? e.name : null,
@@ -610,6 +632,7 @@ function readEdition(e: unknown): SourceMetadataEdition | null {
     ...(e.stratum === null || isText(e.stratum) ? { stratum: e.stratum } : {}),
     ...(e.psu === null || isText(e.psu) ? { psu: e.psu } : {}),
     ...(e.missingCodes !== undefined ? { missingCodes: e.missingCodes as Record<string, string[]> } : {}),
+    ...(concepts !== undefined ? { concepts: concepts as Record<string, string | null> } : {}),
     certainty: readCertainty(e.certainty),
   };
 }

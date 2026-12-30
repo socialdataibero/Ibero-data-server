@@ -37,9 +37,12 @@ import {
   mappingChanges,
   mappingCollisions,
   newCanonicalsToCreate,
+  repeatedConcept,
   resolveChoices,
 } from './mapping-save-steps.js';
 import {
+  conceptTaken,
+  isConcept,
   isRole,
   roleAllowsType,
   roleTypeMismatch,
@@ -401,7 +404,7 @@ export class MappingService {
       async (tx) => {
         const canonicals = await tx.harmonizerCanonicalVariable.findMany({
           where: { surveyId: dataset.surveyId },
-          select: { id: true, name: true, description: true, dataType: true },
+          select: { id: true, name: true, description: true, dataType: true, concept: true },
         });
         const byId = new Map(canonicals.map((c) => [c.id, c]));
         const byName = new Map(canonicals.map((c) => [c.name, c]));
@@ -427,6 +430,7 @@ export class MappingService {
                 name: true,
                 description: true,
                 dataType: true,
+                concept: true,
               },
             });
           for (const c of created) {
@@ -450,6 +454,11 @@ export class MappingService {
               .join('; ')}.`,
             params: { groups: collisions },
           });
+        }
+
+        const repeated = repeatedConcept(resolved, byId);
+        if (repeated && isConcept(repeated.concept)) {
+          throw conceptTaken(repeated.variables[1], repeated.variables[0], repeated.concept, dataset.name);
         }
 
         const { toUpdate, toDelete, toInsert } = mappingChanges(

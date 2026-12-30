@@ -47,6 +47,7 @@ describe('checkAnalysis', () => {
       universeRule: null,
       indicatorRule: null,
       positiveValue: '1',
+      concept: null,
       geoLevel: null,
       unit: null,
       disaggregation: null,
@@ -243,6 +244,18 @@ describe('checkAnalysis', () => {
     expect(readAnalysis({ role: 'ordinal', universe: null, universeRule: { min: 'x' }, positiveValue: null, geoLevel: null, unit: null, disaggregation: null }).universeRule).toBeNull();
   });
 
+  it('a concept is one of the list and needs a role', () => {
+    expect(checkAnalysis({ role: 'category', concept: ' sexo ' }, variable()).concept).toBe('sexo');
+    expect(checkAnalysis({ role: 'category', concept: '' }, variable()).concept).toBeNull();
+    expect(failure({ role: 'category', concept: 'genero' })).toMatchObject({
+      code: 'variable_analysis_invalid',
+      params: { field: 'concept', problem: 'unknown' },
+    });
+    expect(failure({ role: null, concept: 'sexo' })).toMatchObject({
+      params: { field: 'concept', problem: 'role_required' },
+    });
+  });
+
   it('no role clears everything; an unknown role is rejected', () => {
     expect(checkAnalysis({ role: null }, variable())).toEqual({
       role: null,
@@ -250,6 +263,7 @@ describe('checkAnalysis', () => {
       universeRule: null,
       indicatorRule: null,
       positiveValue: null,
+      concept: null,
       geoLevel: null,
       unit: null,
       disaggregation: null,
@@ -290,6 +304,7 @@ describe('readAnalysis', () => {
       universeRule: null,
       indicatorRule: null,
       positiveValue: null,
+      concept: null,
       geoLevel: null,
       unit: null,
       disaggregation: null,

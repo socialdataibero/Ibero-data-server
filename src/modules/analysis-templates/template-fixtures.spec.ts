@@ -165,7 +165,7 @@ describe('second-round fixtures', () => {
 
   describe('pending', () => {
     it.todo('ticket 8: primeros_n_v2');
-    it.todo('ticket 9: razon (ticket 6: person 32; ticket 7: persons 21, 23 and 30)');
+    it.todo('ticket 9: razon (its criteria are already compared in criteria.spec.ts)');
     it.todo('ticket 10: embudo');
     it.todo('ticket 11: combinaciones');
     it.todo('ticket 12: brecha');

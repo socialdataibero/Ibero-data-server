@@ -243,6 +243,20 @@ describe('saveMapping with roles', () => {
     expect(savedRoles(prisma)).toEqual({ EDAD: null, FAC: null, EST: null, UPM: null });
   });
 
+  it('two variables of the edition with one concept: 409, and nothing is written', async () => {
+    const { service, prisma } = makeService('census');
+    prisma.harmonizerCanonicalVariable.findMany.mockResolvedValue(
+      canonicals.map((c) => ({ ...c, concept: ['EDAD', 'FACTOR'].includes(c.name) ? 'edad' : null })),
+    );
+    await expect(service.saveMapping('d1', { columns: columns({}) })).rejects.toMatchObject({
+      response: {
+        code: 'variable_concept_taken',
+        params: { variable: 'FACTOR', other: 'EDAD', concept: 'edad', edition: 'ENOE 2024' },
+      },
+    });
+    expect(prisma.harmonizerMapping.createMany).not.toHaveBeenCalled();
+  });
+
   it('a saved role that changes is updated', async () => {
     const { service, prisma } = makeService('sample');
     prisma.harmonizerMapping.findMany.mockResolvedValueOnce([
@@ -294,6 +308,7 @@ describe('buildSourceMetadata', () => {
     universeRule: null,
     indicatorRule: null,
     positiveValue: null,
+    concept: null,
     geoLevel: null,
     unit: null,
     disaggregation: null,
@@ -525,6 +540,34 @@ describe('buildSourceMetadata', () => {
     expect(twoFactors?.design).toBe('sample');
     expect(twoFactors?.columns.filter((c) => c.role)).toEqual([]);
     expect(twoFactors?.editions.map((e) => e.weight)).toEqual(['FAC', 'FAC2']);
+  });
+
+  it('a concept goes with its column; one that two columns share, with the column of each edition', () => {
+    const variables = new Map([
+      ['HLI', { ...empty, analysis: analysis({ role: 'dichotomous', positiveValue: '1', concept: 'habla_lengua_indigena' }) }],
+      ['GRUPO', { ...empty, analysis: analysis({ role: 'dichotomous', positiveValue: '1', concept: 'pertenencia_indigena' }) }],
+      ['PERTE', { ...empty, analysis: analysis({ role: 'dichotomous', positiveValue: '1', concept: 'pertenencia_indigena' }) }],
+    ]);
+    const headers = ['HLI', 'GRUPO', 'PERTE'];
+    const meta = buildSourceMetadata({
+      survey: { name: 'Censo', shortName: null },
+      editions: [
+        edition('e1', [kept('HLI', ['9'])]),
+        edition('e2', [kept('HLI', ['9']), kept('GRUPO', ['9'])]),
+        edition('e3', [kept('HLI', ['9']), kept('PERTE', ['9'])]),
+      ],
+      variables,
+      headers,
+      types: Object.fromEntries(headers.map((h) => [h, 'VARCHAR'])),
+      origin,
+    })!;
+    expect(meta.columns.map((c) => c.concept)).toEqual(['habla_lengua_indigena', 'pertenencia_indigena', 'pertenencia_indigena']);
+    expect(meta.editions.map((e) => e.concepts)).toEqual([
+      { pertenencia_indigena: null },
+      { pertenencia_indigena: 'GRUPO' },
+      { pertenencia_indigena: 'PERTE' },
+    ]);
+    expect(parseSourceMetadata(structuredClone(meta))).toEqual(meta);
   });
 
   it('the factor of an edition is given only when it is a column of the file', () => {

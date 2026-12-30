@@ -38,8 +38,10 @@ import type { CodebookCategory } from '../codebook.js';
 import type { SaveVariableAnalysisDto } from '../dto/save-variable-analysis.dto.js';
 import {
   checkAnalysis,
+  conceptTaken,
   readAnalysis,
   suggestRole,
+  type Concept,
   type VariableAnalysis,
   keepsMissingCodes,
 } from './variable-role.js';
@@ -449,8 +451,8 @@ export class VariablesService {
   }
 
   /**
-   * Saves how a variable is used in analysis (role, universe and its rules, "yes" code, level,
-   * unit, disaggregation). It replaces what was saved. The rules are in variable-role.ts.
+   * Saves how a variable is used in analysis (role, universe and its rules, "yes" code, concept,
+   * level, unit, disaggregation). It replaces what was saved. The rules are in variable-role.ts.
    */
   async saveAnalysis(
     surveyId: string,
@@ -476,6 +478,7 @@ export class VariablesService {
       },
       others.map((o) => ({ name: o.name, dataType: o.dataType as ValueType | null })),
     );
+    if (analysis.concept !== null) await this.assertConceptFree(surveyId, variable, analysis.concept);
     const saved = await this.prisma.harmonizerCanonicalVariable.update({
       where: { id: variable.id },
       data: {
@@ -490,6 +493,7 @@ export class VariablesService {
             ? Prisma.DbNull
             : (analysis.indicatorRule as unknown as Prisma.InputJsonObject),
         positiveValue: analysis.positiveValue,
+        concept: analysis.concept,
         geoLevel: analysis.geoLevel,
         unit: analysis.unit,
         disaggregation:
@@ -499,6 +503,34 @@ export class VariablesService {
       },
     });
     return { id: saved.id, name: saved.name, analysis: readAnalysis(saved) };
+  }
+
+  /**
+   * No edition has two variables with one concept. Two variables of different editions may share
+   * it: the same question can be another variable in another year.
+   */
+  private async assertConceptFree(
+    surveyId: string,
+    variable: { id: string; name: string },
+    concept: Concept,
+  ): Promise<void> {
+    const taken = await this.prisma.harmonizerCanonicalVariable.findFirst({
+      where: {
+        surveyId,
+        id: { not: variable.id },
+        concept,
+        mappings: { some: { dataset: { mappings: { some: { canonicalVariableId: variable.id } } } } },
+      },
+      select: {
+        name: true,
+        mappings: {
+          where: { dataset: { mappings: { some: { canonicalVariableId: variable.id } } } },
+          select: { dataset: { select: { name: true } } },
+          take: 1,
+        },
+      },
+    });
+    if (taken) throw conceptTaken(variable.name, taken.name, concept, taken.mappings[0].dataset.name);
   }
 
   /**

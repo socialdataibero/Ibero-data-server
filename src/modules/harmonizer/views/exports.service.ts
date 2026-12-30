@@ -563,6 +563,7 @@ export class ExportsService {
         // Only when there is one, so resources saved before it existed are not stale.
         ...(c.universeRule !== null ? [c.universeRule] : []),
         ...(c.indicatorRule !== null ? [['indicator', c.indicatorRule]] : []),
+        ...(c.concept ? [['concept', c.concept]] : []),
       ]),
     });
   }

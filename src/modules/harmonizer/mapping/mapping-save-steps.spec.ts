@@ -7,6 +7,7 @@ import {
   mappingChanges,
   mappingCollisions,
   newCanonicalsToCreate,
+  repeatedConcept,
   resolveChoices,
   type CanonicalRef,
   type ResolvedColumn,
@@ -17,7 +18,7 @@ const canonical = (
   id: string,
   name: string,
   extra: Partial<CanonicalRef> = {},
-): CanonicalRef => ({ id, name, description: null, dataType: null, ...extra });
+): CanonicalRef => ({ id, name, description: null, dataType: null, concept: null, ...extra });
 const choices = (list: MappingChoiceDto[]) =>
   new Map(list.map((c) => [c.column, c]));
 const label = (text: string) =>
@@ -167,6 +168,29 @@ describe('mappingCollisions', () => {
     expect(
       mappingCollisions([resolved('A', 'c1'), resolved('B', 'c2')]),
     ).toEqual([]);
+  });
+});
+
+describe('repeatedConcept', () => {
+  const byId = new Map(
+    [
+      canonical('a', 'HLENGUA', { concept: 'habla_lengua_indigena' }),
+      canonical('b', 'HABLA', { concept: 'habla_lengua_indigena' }),
+      canonical('c', 'EDAD', { concept: 'edad' }),
+      canonical('d', 'SEXO'),
+      canonical('e', 'MUN'),
+    ].map((c) => [c.id, c]),
+  );
+
+  it('finds two variables of the edition with one concept', () => {
+    expect(repeatedConcept([resolved('x', 'a'), resolved('y', 'c'), resolved('z', 'b')], byId)).toEqual({
+      concept: 'habla_lengua_indigena',
+      variables: ['HLENGUA', 'HABLA'],
+    });
+  });
+
+  it('variables without a concept, or not mapped in the edition, do not count', () => {
+    expect(repeatedConcept([resolved('x', 'a'), resolved('y', null), resolved('z', 'd'), resolved('w', 'e')], byId)).toBeNull();
   });
 });
 

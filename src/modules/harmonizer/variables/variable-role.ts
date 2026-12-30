@@ -44,6 +44,24 @@ const DISAGGREGABLE_ROLES: readonly VariableRole[] = [
   'temporal',
 ];
 
+/**
+ * What a variable measures, for whoever looks for it without knowing its name: the criteria of
+ * indigenous population, the presets and the steps of the funnel (`plantillas_pt2`, ticket 7).
+ * They are the concepts the contracts name, written as there.
+ */
+export const CONCEPTS = [
+  'habla_lengua_indigena',
+  'pertenencia_indigena',
+  'habla_espanol',
+  'afrodescendiente',
+  'sexo',
+  'edad',
+  'alfabetismo',
+  'nivel_academico',
+  'escolaridad_acumulada',
+] as const;
+export type Concept = (typeof CONCEPTS)[number];
+
 /** Territorial levels, from the largest. The web shows them in Spanish. */
 export const GEO_LEVELS = [
   'country',
@@ -95,6 +113,7 @@ export interface VariableAnalysis {
    */
   indicatorRule: UniverseRule | null;
   positiveValue: string | null;
+  concept: Concept | null;
   geoLevel: GeoLevel | null;
   unit: string | null;
   disaggregation: Disaggregation | null;
@@ -109,6 +128,7 @@ export interface VariableAnalysisInput {
   universeRule?: { variable: string; min: number } | null;
   indicatorRule?: { variable: string; min: number } | null;
   positiveValue?: string | null;
+  concept?: string | null;
   geoLevel?: string | null;
   unit?: string | null;
   disaggregation?: {
@@ -121,6 +141,8 @@ export interface VariableAnalysisInput {
 
 export const isRole = (v: unknown): v is VariableRole =>
   (VARIABLE_ROLES as readonly unknown[]).includes(v);
+export const isConcept = (v: unknown): v is Concept =>
+  (CONCEPTS as readonly unknown[]).includes(v);
 const isGeoLevel = (v: unknown): v is GeoLevel =>
   (GEO_LEVELS as readonly unknown[]).includes(v);
 
@@ -150,6 +172,20 @@ export function roleTypeMismatch(
     code: 'variable_role_type_mismatch',
     message,
     params: { variable, role, dataType },
+  });
+}
+
+/** `409 variable_concept_taken`: two variables of one edition would have the same concept. */
+export function conceptTaken(
+  variable: string,
+  other: string,
+  concept: Concept,
+  edition: string,
+): ConflictException {
+  return new ConflictException({
+    code: 'variable_concept_taken',
+    message: `Variables "${variable}" and "${other}" of edition "${edition}" cannot both have the concept "${concept}": analyses would not know which one to use.`,
+    params: { variable, other, concept, edition },
   });
 }
 
@@ -216,10 +252,16 @@ export function checkAnalysis(
     universeRule: null,
     indicatorRule: null,
     positiveValue: text(input.positiveValue),
+    concept: null,
     geoLevel: null,
     unit: text(input.unit),
     disaggregation: null,
   };
+  const concept = text(input.concept);
+  if (concept !== null && !isConcept(concept)) {
+    invalid('concept', 'unknown', `The concept must be one of: ${CONCEPTS.join(', ')}.`);
+  }
+  out.concept = concept;
   const geoText = text(input.geoLevel);
   if (geoText !== null && !isGeoLevel(geoText)) {
     invalid(
@@ -234,6 +276,7 @@ export function checkAnalysis(
     for (const field of [
       'universe',
       'positiveValue',
+      'concept',
       'geoLevel',
       'unit',
     ] as const) {
@@ -437,6 +480,7 @@ export function readAnalysis(v: {
   universeRule?: unknown;
   indicatorRule?: unknown;
   positiveValue: string | null;
+  concept?: string | null;
   geoLevel: string | null;
   unit: string | null;
   disaggregation: unknown;
@@ -455,6 +499,7 @@ export function readAnalysis(v: {
     universeRule: readRule(v.universeRule),
     indicatorRule: readRule(v.indicatorRule),
     positiveValue: v.positiveValue,
+    concept: isConcept(v.concept) ? v.concept : null,
     geoLevel: isGeoLevel(v.geoLevel) ? v.geoLevel : null,
     unit: v.unit,
     disaggregation,

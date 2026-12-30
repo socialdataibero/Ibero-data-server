@@ -3,6 +3,7 @@ import { AnalysisService } from '../analysis/analysis.service.js';
 import { parseSourceMetadata } from '../harmonizer/source-metadata.js';
 import { ResourcesService } from '../datasets/resources.service.js';
 import { templateMetadata } from './template-metadata.js';
+import { availableCriteria } from './criteria.js';
 import { listTemplates } from './template-catalog.js';
 import { runTemplate, type TemplateRequest } from './template-run.js';
 import { templateTable } from './template-table.js';
@@ -24,7 +25,8 @@ export class AnalysisTemplatesService {
    * Every template, with the columns of the resource each input can take, or why it cannot be
    * used, read from its source metadata (`templateMetadata`). `editions` lists the editions of the
    * file; with several, the analysis must choose one (`edition` in the preview), and the listing
-   * is that of `editionId` or, without it, of the first one.
+   * is that of `editionId` or, without it, of the first one. `criteria` are the definitions of
+   * indigenous population that edition can compute (`criteria.ts`).
    */
   async list(datasetId: string, resourceId: string, editionId?: string) {
     const resource = await this.resources.findOne(datasetId, resourceId);
@@ -37,6 +39,14 @@ export class AnalysisTemplatesService {
         ? { title: metadata.title, design: metadata.design, unitPlural: metadata.unitPlural }
         : null,
       editions: metadata?.editions ?? [],
+      criteria: metadata
+        ? availableCriteria(metadata).map(({ id, label, sources, column }) => ({
+            id,
+            label,
+            sources,
+            universe: column.universe ?? null,
+          }))
+        : [],
       templates: listTemplates(metadata),
     };
   }
