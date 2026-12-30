@@ -49,6 +49,14 @@ it('counts across editions beyond a 200-value profile, with an edition-specific 
       { column: 'code', valid: 251, unspecified: 1, notApplicable: 2 },
       { column: 'age', valid: 251, unspecified: null, notApplicable: null },
     ]));
+    // Only the columns asked for are read, with the same counts.
+    const read: string[] = [];
+    const one = await resourceQuality(metadata, [], undefined, (queries) => {
+      read.push(...queries);
+      return execute(queries);
+    }, new Set(['code']));
+    expect(one).toEqual([{ column: 'code', valid: 251, unspecified: 1, notApplicable: 2 }]);
+    expect(read.join()).not.toContain('"age"');
   } finally {
     connection.closeSync();
     instance.closeSync();

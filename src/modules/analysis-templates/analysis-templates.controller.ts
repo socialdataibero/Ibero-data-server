@@ -7,6 +7,7 @@ import { OrgRoles } from '../../shared/decorators/org-roles.decorator.js';
 import { AnalysisTemplatesService } from './analysis-templates.service.js';
 import { PreviewTemplateDto } from './dto/preview-template.dto.js';
 import { PublishTemplateDto } from './dto/publish-template.dto.js';
+import { RequestSignal } from '../../shared/decorators/request-signal.decorator.js';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/jwt-payload.interface.js';
 
@@ -31,17 +32,24 @@ export class AnalysisTemplatesController {
   quality(
     @Param('datasetId') datasetId: string,
     @Param('resourceId') resourceId: string,
+    @RequestSignal() signal: AbortSignal,
     @Query('edition') edition?: string,
+    @Query('column') column?: string | string[],
   ) {
-    return this.templates.quality(datasetId, resourceId, edition || undefined);
+    const columns = column === undefined ? undefined : [column].flat().map(String);
+    return this.templates.quality(datasetId, resourceId, { edition: edition || undefined, columns, signal });
   }
 
   @Post('analyses/templates/preview')
   @HttpCode(HttpStatus.OK)
   @OrgRoles(OrgRole.ADMIN, OrgRole.EDITOR, OrgRole.MEMBER)
-  preview(@Param('datasetId') datasetId: string, @Body() dto: PreviewTemplateDto) {
+  preview(
+    @Param('datasetId') datasetId: string,
+    @Body() dto: PreviewTemplateDto,
+    @RequestSignal() signal: AbortSignal,
+  ) {
     const { resourceId, ...request } = dto;
-    return this.templates.preview(datasetId, resourceId, request);
+    return this.templates.preview(datasetId, resourceId, request, signal);
   }
 
   /** Publishes a template result as an analysis of the dataset. */

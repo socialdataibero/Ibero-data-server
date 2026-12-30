@@ -3,12 +3,16 @@ import { qualitySql, readQuality, type ColumnQuality, type QualityColumn } from 
 import type { SourceMetadata, SourceMetadataEdition } from '../harmonizer/source-metadata.js';
 import { chooseEdition, editionRowFilter } from './template-metadata.js';
 
-/** Reads the file using its own metadata snapshot, including edition-specific code declarations. */
+/**
+ * Reads the file using its own metadata snapshot, including edition-specific code declarations.
+ * `only` names the columns to count; without it, all of them.
+ */
 export async function resourceQuality(
   metadata: SourceMetadata | null,
   schema: { name: string }[],
   editionId: string | undefined,
   execute: (queries: string[]) => Promise<unknown[][][]>,
+  only?: ReadonlySet<string>,
 ): Promise<ColumnQuality[]> {
   const all = metadata?.editions ?? [];
   const scopes = metadata
@@ -31,9 +35,10 @@ export async function resourceQuality(
       : [{ edition: null, filter: null }];
   }
 
+  const wanted = ({ name }: { name: string }) => !only || only.has(name);
   const columnsFor = (edition: SourceMetadataEdition | null): QualityColumn[] =>
     metadata?.columns.length
-      ? metadata.columns.map((column) => {
+      ? metadata.columns.filter(wanted).map((column) => {
           const counts = column.missingCount;
           const collapsedCount = counts
             ? edition
@@ -49,7 +54,7 @@ export async function resourceQuality(
             collapsedCount,
           };
         })
-      : schema.map(({ name }) => ({ name, fileColumn: name, missingCodes: [] }));
+      : schema.filter(wanted).map(({ name }) => ({ name, fileColumn: name, missingCodes: [] }));
 
   const plans = selected.map(({ edition, filter }) => ({ columns: columnsFor(edition), filter }));
   if (plans[0].columns.length === 0) return [];

@@ -380,6 +380,21 @@ describe('AnalysisService with a QueryGate (DuckDB real)', () => {
     }
   });
 
+  it('stops the running query when nobody waits for it, runs none of the next ones and frees its slot', async () => {
+    const gate = new QueryGate({ maxConcurrent: 1, queueTimeoutMs: 5_000, queryTimeoutMs: 60_000 });
+    const service = new AnalysisService(undefined, gate);
+    const slow = 'SELECT sum(hash(x)) FROM range(100000000000) t(x)';
+    const gone = new AbortController();
+    setTimeout(() => gone.abort(), 200);
+    const started = Date.now();
+    await expect(service.runInternalQueries(parquet, [slow, slow], null, gone.signal)).rejects.toMatchObject({
+      response: { code: 'request_cancelled' },
+    });
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(gate.stats).toEqual({ running: 0, waiting: 0 });
+    expect(await service.runInternalQueries(parquet, ['SELECT a FROM data'])).toEqual([[[1]]]);
+  });
+
   it('stops a query that runs past the timeout with 408 query_timeout and frees its slot', async () => {
     const gate = new QueryGate({ maxConcurrent: 1, queueTimeoutMs: 5_000, queryTimeoutMs: 300 });
     const service = new AnalysisService(undefined, gate);

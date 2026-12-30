@@ -487,6 +487,11 @@ What they know about the resource comes from its [source metadata](#source-metad
 | --- | --- | --- | --- |
 | `GET` | `.../resources/:resourceId/templates` | any role | Every template, whether this resource can use it, and the columns each input can take. |
 | `POST` | `.../analyses/templates/preview` | any role | Run a template over a resource without saving. Answers `200`. |
+| `GET` | `.../resources/:resourceId/quality` | any role | Records with an answer, "not specified" and "no aplica" of the columns of a resource. |
+
+**Quality of the variables.** `GET .../quality?column=SEXO&column=EDAD&edition=<id>` returns `{ columns: [{ column, valid, unspecified, notApplicable }] }`, unweighted, in the order of the file. `column` repeats; without it, every column is counted. `unspecified` and `notApplicable` are `null` when the file cannot tell them apart. A name that is not a column returns `400 resource_quality_column_unknown` (`params: { columns }`). Each count reads the whole file, so the web app asks only for the variables in view, and the server keeps the counts already made in memory (the 200 most recent files or editions, until it restarts); a resource never changes, so they do not go stale.
+
+**Abandoned requests.** When the client closes the connection of a `quality` or `preview` request before the answer, the server interrupts its query, or takes it out of the line, and frees its slot (`API_DUCKDB_MAX_CONCURRENT`). It ends as `499 request_cancelled`, which nobody receives. A handler gets that signal with `@RequestSignal()` and passes it to `runInternalQueries`. Publishing is not cancelled.
 
 Templates (`templateId`):
 

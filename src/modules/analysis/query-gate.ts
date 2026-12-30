@@ -1,4 +1,4 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import { HttpException, ServiceUnavailableException } from '@nestjs/common';
 
 export interface QueryGateLimits {
   /** DuckDB queries running at once; the rest wait in line. */
@@ -9,7 +9,12 @@ export interface QueryGateLimits {
   queryTimeoutMs: number;
 }
 
-type QueueWaitObserver = (outcome: 'granted' | 'timed_out', waitMs: number) => void;
+type QueueWaitObserver = (outcome: 'granted' | 'timed_out' | 'cancelled', waitMs: number) => void;
+
+/** The client closed the connection, so nobody reads this answer (499, as nginx calls it). */
+export function requestCancelled(): HttpException {
+  return new HttpException({ code: 'request_cancelled', message: 'The client stopped waiting for the answer.' }, 499);
+}
 
 /**
  * Keeps a few heavy users from taking the whole API down: each API query opens its own DuckDB
@@ -25,8 +30,12 @@ export class QueryGate {
     private readonly observeWait?: QueueWaitObserver,
   ) {}
 
-  /** Waits for a slot and returns the function that frees it (call it exactly once). */
-  async acquire(): Promise<() => void> {
+  /**
+   * Waits for a slot and returns the function that frees it (call it exactly once). `signal`
+   * leaves the line when it aborts.
+   */
+  async acquire(signal?: AbortSignal): Promise<() => void> {
+    if (signal?.aborted) throw requestCancelled();
     if (this.running < this.limits.maxConcurrent) {
       this.running++;
       this.observeWait?.('granted', 0);
@@ -34,14 +43,24 @@ export class QueryGate {
     }
     const queuedAt = this.observeWait ? performance.now() : 0;
     await new Promise<void>((resolve, reject) => {
-      const grant = () => {
+      const leave = () => {
         clearTimeout(timer);
+        signal?.removeEventListener('abort', cancel);
+        const index = this.waiting.indexOf(grant);
+        if (index >= 0) this.waiting.splice(index, 1);
+      };
+      const cancel = () => {
+        leave();
+        this.observeWait?.('cancelled', performance.now() - queuedAt);
+        reject(requestCancelled());
+      };
+      const grant = () => {
+        leave();
         this.observeWait?.('granted', performance.now() - queuedAt);
         resolve();
       };
       const timer = setTimeout(() => {
-        const index = this.waiting.indexOf(grant);
-        if (index >= 0) this.waiting.splice(index, 1);
+        leave();
         this.observeWait?.('timed_out', performance.now() - queuedAt);
         reject(
           new ServiceUnavailableException({
@@ -50,6 +69,7 @@ export class QueryGate {
           }),
         );
       }, this.limits.queueTimeoutMs);
+      signal?.addEventListener('abort', cancel, { once: true });
       this.waiting.push(grant);
     });
     // The slot was handed over by the query that finished, so `running` already counts this one.

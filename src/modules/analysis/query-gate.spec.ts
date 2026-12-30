@@ -31,6 +31,22 @@ describe('QueryGate', () => {
     expect(gate.stats).toEqual({ running: 0, waiting: 0 });
   });
 
+  it('a request nobody waits for leaves the line without taking a slot', async () => {
+    const gate = new QueryGate({ maxConcurrent: 1, queueTimeoutMs: 1_000, queryTimeoutMs: 1_000 });
+    const first = await gate.acquire();
+    const gone = new AbortController();
+    const second = expect(gate.acquire(gone.signal)).rejects.toMatchObject({ response: { code: 'request_cancelled' } });
+    const third = gate.acquire();
+    expect(gate.stats).toEqual({ running: 1, waiting: 2 });
+    gone.abort();
+    await second;
+    expect(gate.stats).toEqual({ running: 1, waiting: 1 });
+    first();
+    (await third)();
+    await expect(gate.acquire(gone.signal)).rejects.toMatchObject({ status: 499 });
+    expect(gate.stats).toEqual({ running: 0, waiting: 0 });
+  });
+
   it('reads its limits from the environment and rejects bad values', () => {
     expect(queryGateLimits({})).toEqual({ maxConcurrent: 2, queueTimeoutMs: 30_000, queryTimeoutMs: 120_000 });
     expect(queryGateLimits({ API_DUCKDB_MAX_CONCURRENT: '3' }).maxConcurrent).toBe(3);

@@ -14,7 +14,7 @@ import { rm } from 'node:fs/promises';
 import { finished, pipeline } from 'node:stream/promises';
 import { join } from 'node:path';
 import { describeDuckDbError } from './duckdb-error.js';
-import type { QueryGate } from './query-gate.js';
+import { requestCancelled, type QueryGate } from './query-gate.js';
 import './duckdb-text.js';
 import { assertReadOnlySelect } from './sql-sanitizer.js';
 import { buildRecipeSql, quoteIdent, type Recipe } from './recipe.js';
@@ -96,19 +96,27 @@ export class AnalysisService {
    * A fresh in-memory DuckDB. With a `temp_directory`, it gets its own folder inside it: two
    * DuckDBs spilling to disk in the same folder at once overwrite each other's files ("Could
    * not read enough bytes from file …duckdb_temp_storage…"). `close` closes it and deletes
-   * that folder.
+   * that folder. When `signal` aborts, it leaves the line or the running query is interrupted.
    */
-  private async openInstance(): Promise<{
+  private async openInstance(signal?: AbortSignal): Promise<{
     connection: DuckDBConnection;
     close(): Promise<void>;
   }> {
-    const release = this.gate ? await this.gate.acquire() : () => undefined;
+    const release = this.gate ? await this.gate.acquire(signal) : () => undefined;
     let instance: DuckDBInstance | undefined;
     let connection: DuckDBConnection | undefined;
     let timer: NodeJS.Timeout | undefined;
     let tempDirectory: string | null = null;
+    let interrupting: NodeJS.Timeout | undefined;
+    const cancel = () => {
+      connection?.interrupt();
+      // An interrupt that lands just before a query starts is lost: insist until it closes.
+      interrupting ??= setInterval(() => connection?.interrupt(), 100);
+    };
     const close = async () => {
       clearTimeout(timer);
+      clearInterval(interrupting);
+      signal?.removeEventListener('abort', cancel);
       try {
         connection?.closeSync();
       } finally {
@@ -129,6 +137,8 @@ export class AnalysisService {
       });
       const opened = await instance.connect();
       connection = opened;
+      if (signal?.aborted) throw requestCancelled();
+      signal?.addEventListener('abort', cancel, { once: true });
       const timeoutMs = this.gate?.limits.queryTimeoutMs;
       if (timeoutMs) timer = setTimeout(() => opened.interrupt(), timeoutMs);
       return { connection, close };
@@ -208,19 +218,23 @@ export class AnalysisService {
     queries: string[],
     /** SQL condition built by the server: the view `data` keeps only those rows. */
     where: string | null = null,
+    /** Aborts when nobody waits for the answer: the query stops and frees its slot. */
+    signal?: AbortSignal,
   ): Promise<unknown[][][]> {
     if (queries.length === 0) return [];
-    const { connection, close } = await this.openInstance();
+    const { connection, close } = await this.openInstance(signal);
     try {
       await connection.run(
         `CREATE TEMP VIEW data AS SELECT * FROM read_parquet('${escapeSqlLiteral(parquetPath)}', file_row_number = true)${where ? ` WHERE ${where}` : ''}`,
       );
       const out: unknown[][][] = [];
       for (const sql of queries) {
+        if (signal?.aborted) throw requestCancelled();
         out.push((await connection.runAndReadAll(sql)).getRowsJson() as unknown[][]);
       }
       return out;
     } catch (err) {
+      if (signal?.aborted) throw requestCancelled();
       throw safeDuckDbError(err, [parquetPath], 'parquet_read_failed');
     } finally {
       await close();
