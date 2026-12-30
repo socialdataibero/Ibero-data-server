@@ -307,9 +307,12 @@ model HarmonizerCanonicalVariable {
   /// Who was asked, e.g. "población de 3 años y más". The rule is always "the question was
   /// asked": an empty cell is outside it.
   universe          String?
-  /// A narrower universe that can be computed: `{ variable, min }`, the records whose value of
+  /// From what age the question is asked: `{ variable, min }`, the records whose value of
   /// another variable of the survey (a number, such as EDAD) is at least `min`. `null` = none.
   universeRule      Json?
+  /// The universe of the indicator, when it is narrower than that of the question (schooling:
+  /// asked from 3 years, measured from 15). Same shape; a record must meet both.
+  indicatorRule     Json?
   /// Dichotomous: the code that counts as "yes".
   positiveValue     String?
   /// Geographic: its territorial level (`geoLevel` of `variable-role.ts`).

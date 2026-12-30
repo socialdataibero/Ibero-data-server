@@ -292,6 +292,7 @@ describe('buildSourceMetadata', () => {
     role: null,
     universe: null,
     universeRule: null,
+    indicatorRule: null,
     positiveValue: null,
     geoLevel: null,
     unit: null,
@@ -344,6 +345,20 @@ describe('buildSourceMetadata', () => {
     // Not in the file (left out of the view): no certainty.
     expect(build([edition('e1', [col('FAC', [], 'weight'), cob])], ['FAC'])?.editions[0].certainty).toBeNull();
     expect(parseSourceMetadata(structuredClone(one))?.editions[0].certainty).toEqual({ column: 'COB', codes: ['C'] });
+  });
+
+  it('the universe of the indicator travels apart from the age of the question', () => {
+    const rules = { universeRule: { variable: 'EDAD', min: 3 }, indicatorRule: { variable: 'EDAD', min: 15 } };
+    const variables = new Map<string, MetadataVariable>([
+      ['HLI', { ...empty, analysis: analysis({ role: 'ordinal', ...rules }) }],
+    ]);
+    const meta = build([edition('e1', [col('FAC', [], 'weight'), col('HLI'), col('EDAD')])], ['FAC', 'HLI', 'EDAD'], variables);
+    for (const read of [meta, parseSourceMetadata(structuredClone(meta))]) {
+      expect(read?.columns.find((c) => c.name === 'HLI')).toMatchObject({
+        universeRule: { column: 'EDAD', min: 3 },
+        indicatorRule: { column: 'EDAD', min: 15 },
+      });
+    }
   });
 
   it('a universe rule travels with the column, as a column of the file', () => {

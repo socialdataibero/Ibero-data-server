@@ -45,6 +45,7 @@ describe('checkAnalysis', () => {
       role: 'dichotomous',
       universe: 'población de 3 años y más',
       universeRule: null,
+      indicatorRule: null,
       positiveValue: '1',
       geoLevel: null,
       unit: null,
@@ -198,6 +199,18 @@ describe('checkAnalysis', () => {
     });
   });
 
+  it('the universe of the indicator is a second rule, checked like the first and named in its errors', () => {
+    const others = [{ name: 'EDAD', dataType: 'integer' as const }];
+    const send = (indicatorRule: { variable: string; min: number }) =>
+      checkAnalysis({ role: 'ordinal', universeRule: { variable: 'EDAD', min: 3 }, indicatorRule }, variable(), others);
+    const saved = send({ variable: 'EDAD', min: 15 });
+    expect(saved).toMatchObject({ universeRule: { variable: 'EDAD', min: 3 }, indicatorRule: { variable: 'EDAD', min: 15 } });
+    expect(readAnalysis(saved)).toEqual(saved);
+    expect(() => send({ variable: 'NADA', min: 15 })).toThrowError(
+      expect.objectContaining({ response: expect.objectContaining({ params: { field: 'indicatorRule.variable', problem: 'unknown' } }) }),
+    );
+  });
+
   it('a universe rule points to another variable of the survey confirmed as a number', () => {
     const others = [
       { name: 'EDAD', dataType: 'integer' as const },
@@ -235,6 +248,7 @@ describe('checkAnalysis', () => {
       role: null,
       universe: null,
       universeRule: null,
+      indicatorRule: null,
       positiveValue: null,
       geoLevel: null,
       unit: null,
@@ -274,6 +288,7 @@ describe('readAnalysis', () => {
       role: null,
       universe: 'todos',
       universeRule: null,
+      indicatorRule: null,
       positiveValue: null,
       geoLevel: null,
       unit: null,

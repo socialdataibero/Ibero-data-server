@@ -8,11 +8,11 @@ import {
   type RatioQuery,
 } from '../analysis/standard-error.js';
 import { checkBreakdownCategories, checkCellCount, checkCells, combinations, origin, resolveBreakdowns } from './breakdowns.js';
-import { codeSql, inUniverse, isMissingSql, lit, notMissing, ruleSql, valueSql } from './column-sql.js';
+import { codeSql, inUniverse, isMissingSql, lit, notMissing, ruleSql, rulesOf, valueSql } from './column-sql.js';
 import {
-  conditionBaseSql,
   conditionMetSql,
   conditionMissingSql,
+  estimateBaseSql,
   resolveCondition,
   type Condition,
   type ConditionInput,
@@ -276,11 +276,12 @@ export function planTemplate(request: TemplateRequest, metadata: VariableMetadat
     group ? [...main, group] : main,
   );
   for (const c of [...main, group, ...breakdowns]) {
-    if (c?.universeRule && !metadata.fileColumns.includes(c.universeRule.column)) {
+    const absent = c && rulesOf(c).find((rule) => !metadata.fileColumns.includes(rule.column));
+    if (absent) {
       bad(
         'template_universe_variable_missing',
-        `The universe of "${c.label}" depends on "${c.universeRule.column}", which is not in this resource. Save the harmonized view again with that variable.`,
-        { variable: c.name, universeVariable: c.universeRule.column },
+        `The universe of "${c.label}" depends on "${absent.column}", which is not in this resource. Save the harmonized view again with that variable.`,
+        { variable: c.name, universeVariable: absent.column },
       );
     }
   }
@@ -361,7 +362,7 @@ function ratioSetsOf(plan: Plan, split: VariableMetadataColumn[]): RatioSet[] {
   if (plan.template.id === 'proportion') {
     return plan.conditions.flatMap((c) => {
       const y = conditionMetSql(c);
-      const den = conditionBaseSql(c, plan.include);
+      const den = estimateBaseSql([c.column], plan.include);
       return [
         both(`own:${c.id}`, { source: 'data', y, x: den, cases: den }),
         // The count does not depend on the universe, so its error comes with the whole population.
@@ -696,7 +697,7 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
     const means = estimates.get('mean')!;
     const whole = means.find((e) => e.groupCode === null && Object.values(e.desagregaciones).every((v) => v === null));
     // With a universe rule, only the records inside it that have no value are "left out".
-    const inRule = m.universeRule ? (missingCounts[0] ?? whole?.estimate.rows ?? 0) : (whole?.estimate.rows ?? 0);
+    const inRule = ruleSql(m) ? (missingCounts[0] ?? whole?.estimate.rows ?? 0) : (whole?.estimate.rows ?? 0);
     meanExcluded = inRule - (whole?.estimate.cases ?? 0);
     const build = ({ estimate: e, groupCode, desagregaciones }: Figure): ResultRow => ({
       ...base,

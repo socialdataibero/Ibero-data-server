@@ -449,7 +449,7 @@ export class VariablesService {
   }
 
   /**
-   * Saves how a variable is used in analysis (role, universe and its rule, "yes" code, level,
+   * Saves how a variable is used in analysis (role, universe and its rules, "yes" code, level,
    * unit, disaggregation). It replaces what was saved. The rules are in variable-role.ts.
    */
   async saveAnalysis(
@@ -458,7 +458,7 @@ export class VariablesService {
     dto: SaveVariableAnalysisDto,
   ): Promise<{ id: string; name: string; analysis: VariableAnalysis }> {
     const variable = await this.getCanonicalVariable(surveyId, variableId);
-    const others = dto.universeRule
+    const others = dto.universeRule || dto.indicatorRule
       ? await this.prisma.harmonizerCanonicalVariable.findMany({
           where: { surveyId, id: { not: variable.id } },
           select: { name: true, dataType: true },
@@ -485,6 +485,10 @@ export class VariablesService {
           analysis.universeRule === null
             ? Prisma.DbNull
             : (analysis.universeRule as unknown as Prisma.InputJsonObject),
+        indicatorRule:
+          analysis.indicatorRule === null
+            ? Prisma.DbNull
+            : (analysis.indicatorRule as unknown as Prisma.InputJsonObject),
         positiveValue: analysis.positiveValue,
         geoLevel: analysis.geoLevel,
         unit: analysis.unit,

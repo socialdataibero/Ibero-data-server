@@ -86,6 +86,13 @@ describe('conditions with ranges', () => {
   });
 });
 
+it('a measure asked to everyone and measured from 15: an empty cell is "not specified" inside the rule', async () => {
+  const rules = { universe: 'población de 15 años y más', questionUniverse: 'toda la población', indicatorRule: { column: 'LEVEL', min: 2 } };
+  const condition = { variable: 'AGE', rangos: [[60, null]] as [number, null][] };
+  // LEVEL >= 2: the ages 14, 15, 64 and 65, all of them known; the empty age has LEVEL 1.
+  expect((await run([condition], { missing: 'include' }, metadataWith(rules))).rows[0]).toMatchObject({ num: 2, den: 4, den_total: 7 });
+});
+
 describe('conditions with values', () => {
   it('joins the values with OR and keeps the rules of "not specified"', async () => {
     const level = { variable: 'LEVEL', valores: ['3', '2'] };

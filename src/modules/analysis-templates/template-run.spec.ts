@@ -718,6 +718,37 @@ describe('the edition of the analysis', () => {
       expect(groups.reduce((a, r) => a + (r.den_total ?? 0), 0)).toBe(result.rows.find((r) => r.es_total)!.den_total);
     });
 
+    describe('asked from 5 years and measured from 15', () => {
+      const twoRules = templateMetadata({
+        ...source,
+        columns: source.columns.map((c) =>
+          c.name === 'ESCOLARIDAD'
+            ? { ...c, universeRule: { column: 'EDAD', min: 5 }, indicatorRule: { column: 'EDAD', min: 15 } }
+            : c,
+        ),
+      })!;
+      const FIGURES = ['cve', 'corte_codigo', 'grupo_codigo', 'desagregaciones', 'num', 'den', 'den_total', 'ee', 'casos'] as const;
+      // DuckDB adds in parallel: the last digits of an error change from one run to the next.
+      const figures = (rows: ResultRow[]) =>
+        rows.map((r) => FIGURES.map((f) => (f === 'ee' && r.ee !== null ? r.ee.toFixed(10) : r[f])));
+
+      it.each<[string, TemplateRequest]>([
+        ['as the variable', { templateId: 'distribution', variable: 'ESCOLARIDAD', group: 'CVE_MUN' }],
+        ['as a condition', { templateId: 'proportion', conditions: [{ variable: 'ESCOLARIDAD', valores: ['2', '3'] }] }],
+        ['as the group', { templateId: 'proportion', conditions: ['HLENGUA'], group: 'ESCOLARIDAD' }],
+        ['as a breakdown', { templateId: 'proportion', conditions: ['HLENGUA'], breakdowns: ['ESCOLARIDAD'] }],
+      ])('%s, the figures are those of the stricter age', async (_, request) => {
+        expect(figures((await runWith(request, twoRules)).rows)).toEqual(figures((await runWith(request)).rows));
+      });
+
+      it('names the universe of the indicator, not that of the question', async () => {
+        const { rows } = await runWith({ templateId: 'distribution', variable: 'ESCOLARIDAD' }, twoRules);
+        expect(rows[0].indicador).toBe('Escolaridad, población de 15 años y más');
+        const grouped = await runWith({ templateId: 'proportion', conditions: ['HLENGUA'], group: 'ESCOLARIDAD' }, twoRules);
+        expect(grouped.rows.find((r) => r.grupo_codigo === '')!.grupo).toBe('No aplica (menores de 15 años o sin dato de edad)');
+      });
+    });
+
     it('a rule on a column that is not in the file is an error, not a wider universe', async () => {
       await expect(
         runWith({ templateId: 'distribution', variable: 'ESCOLARIDAD' }, withRule({ column: 'EDAD_X', min: 15 })),

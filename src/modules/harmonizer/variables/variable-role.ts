@@ -87,18 +87,27 @@ export interface UniverseRule {
 export interface VariableAnalysis {
   role: VariableRole | null;
   universe: string | null;
+  /** From what age the question is asked. */
   universeRule: UniverseRule | null;
+  /**
+   * The universe of the indicator, when it is narrower than that of the question: schooling is
+   * asked from 3 years and measured from 15. A record must meet both rules.
+   */
+  indicatorRule: UniverseRule | null;
   positiveValue: string | null;
   geoLevel: GeoLevel | null;
   unit: string | null;
   disaggregation: Disaggregation | null;
 }
 
+const RULE_FIELDS = ['universeRule', 'indicatorRule'] as const;
+
 /** What is sent to save it; empty texts count as not given. */
 export interface VariableAnalysisInput {
   role?: string | null;
   universe?: string | null;
   universeRule?: { variable: string; min: number } | null;
+  indicatorRule?: { variable: string; min: number } | null;
   positiveValue?: string | null;
   geoLevel?: string | null;
   unit?: string | null;
@@ -184,7 +193,8 @@ const text = (v: string | null | undefined): string | null => {
  * code only on a dichotomous variable, a level only on a geographic one, cuts only on a
  * measure), the role must fit the confirmed type, and the "yes" code must be one of `known`:
  * the common catalog of the variable or, without one, the values seen in its editions. A
- * `universeRule` must point to another variable of the survey (`others`) confirmed as a number.
+ * `universeRule` and an `indicatorRule` must point to another variable of the survey (`others`)
+ * confirmed as a number.
  */
 export function checkAnalysis(
   input: VariableAnalysisInput,
@@ -204,6 +214,7 @@ export function checkAnalysis(
     role,
     universe: text(input.universe),
     universeRule: null,
+    indicatorRule: null,
     positiveValue: text(input.positiveValue),
     geoLevel: null,
     unit: text(input.unit),
@@ -241,17 +252,16 @@ export function checkAnalysis(
         'Choose a role before setting "disaggregation".',
       );
     }
-    if (input.universeRule) {
-      invalid(
-        'universeRule',
-        'role_required',
-        'Choose a role before setting "universeRule".',
-      );
+    for (const field of RULE_FIELDS) {
+      if (input[field]) {
+        invalid(field, 'role_required', `Choose a role before setting "${field}".`);
+      }
     }
     return out;
   }
-  if (input.universeRule) {
-    out.universeRule = checkUniverseRule(input.universeRule, variable.name, others);
+  for (const field of RULE_FIELDS) {
+    const rule = input[field];
+    if (rule) out[field] = checkUniverseRule(field, rule, variable.name, others);
   }
 
   if (!roleAllowsType(role, variable.dataType)) {
@@ -345,30 +355,31 @@ export function checkAnalysis(
 
 /** The variable of a universe rule exists, is another one and is a number; `min` is a number. */
 function checkUniverseRule(
+  field: (typeof RULE_FIELDS)[number],
   rule: { variable: string; min: number },
   self: string,
   others: { name: string; dataType: ValueType | null }[],
 ): UniverseRule {
   const name = text(rule.variable);
   if (name === null) {
-    invalid('universeRule.variable', 'required', 'Choose the variable the universe depends on.');
+    invalid(`${field}.variable`, 'required', 'Choose the variable the universe depends on.');
   }
   if (name === self) {
-    invalid('universeRule.variable', 'self', 'The universe of a variable cannot depend on itself.');
+    invalid(`${field}.variable`, 'self', 'The universe of a variable cannot depend on itself.');
   }
   const other = others.find((o) => o.name === name);
   if (!other) {
-    invalid('universeRule.variable', 'unknown', `"${name}" is not a variable of this survey.`);
+    invalid(`${field}.variable`, 'unknown', `"${name}" is not a variable of this survey.`);
   }
   if (other.dataType !== 'integer' && other.dataType !== 'decimal') {
     invalid(
-      'universeRule.variable',
+      `${field}.variable`,
       'not_a_number',
       `"${name}" must be confirmed as a number (integer or decimal) in the mapping to limit a universe.`,
     );
   }
   if (!Number.isFinite(rule.min)) {
-    invalid('universeRule.min', 'not_a_number', 'The minimum must be a number.');
+    invalid(`${field}.min`, 'not_a_number', 'The minimum must be a number.');
   }
   return { variable: name, min: rule.min };
 }
@@ -412,11 +423,19 @@ function checkCuts(cuts: AgeCut[]): AgeCut[] {
   return out;
 }
 
+function readRule(value: unknown): UniverseRule | null {
+  const r = value as Partial<UniverseRule> | null | undefined;
+  return r && typeof r === 'object' && typeof r.variable === 'string' && typeof r.min === 'number'
+    ? { variable: r.variable, min: r.min }
+    : null;
+}
+
 /** The stored analysis of a variable, or every field null; a stored value of another shape reads as null. */
 export function readAnalysis(v: {
   role: string | null;
   universe: string | null;
   universeRule?: unknown;
+  indicatorRule?: unknown;
   positiveValue: string | null;
   geoLevel: string | null;
   unit: string | null;
@@ -430,15 +449,11 @@ export function readAnalysis(v: {
     typeof (d as Disaggregation).summable === 'boolean'
       ? (d as Disaggregation)
       : null;
-  const r = v.universeRule as Partial<UniverseRule> | null | undefined;
-  const universeRule =
-    r && typeof r === 'object' && typeof r.variable === 'string' && typeof r.min === 'number'
-      ? { variable: r.variable, min: r.min }
-      : null;
   return {
     role: isRole(v.role) ? v.role : null,
     universe: v.universe,
-    universeRule,
+    universeRule: readRule(v.universeRule),
+    indicatorRule: readRule(v.indicatorRule),
     positiveValue: v.positiveValue,
     geoLevel: isGeoLevel(v.geoLevel) ? v.geoLevel : null,
     unit: v.unit,

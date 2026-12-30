@@ -141,7 +141,8 @@ function rangeText([from, to]: ConditionRange, unit?: string): string {
  */
 function emptyIsMissing(column: VariableMetadataColumn): boolean {
   const measured = column.role === 'measure' || column.cutFrom !== undefined;
-  return measured && !column.universeRule && (column.universe === undefined || /^toda/i.test(column.universe));
+  const asked = column.questionUniverse ?? column.universe;
+  return measured && !column.universeRule && (asked === undefined || /^toda/i.test(asked));
 }
 
 /** The records that count and meet the condition. A "not specified" one never does. */
@@ -150,17 +151,26 @@ export function conditionMetSql({ column, test }: Condition): string {
   return `${rule ? `${rule} AND ` : ''}${test}${notMissing(column, false)}`;
 }
 
-/** The records a condition's share is taken over: its universe, with or without "not specified". */
-export function conditionBaseSql({ column }: Condition, include: boolean): string {
-  if (include && emptyIsMissing(column)) return 'true';
-  return `${inUniverse(column)}${notMissing(column, include)}`;
+/**
+ * The records an estimate counts, given every variable it uses (numerator, denominator and
+ * population): those in the universe of all of them and, without `include`, with an answer in all
+ * of them. One variable out leaves the record out of every part of the figure.
+ */
+export function estimateBaseSql(columns: VariableMetadataColumn[], include: boolean): string {
+  const bases = [...new Set(columns)].map((column) =>
+    include && emptyIsMissing(column)
+      ? (ruleSql(column) ?? 'true')
+      : `${inUniverse(column)}${notMissing(column, include)}`,
+  );
+  return bases.join(' AND ') || 'true';
 }
 
 /** The "not specified" records of a variable used in a condition. */
 export function conditionMissingSql(column: VariableMetadataColumn): string {
   if (!emptyIsMissing(column)) return isMissingSql(column);
   const codes = isMissingSql(column);
-  return `(${valueSql(column)} IS NULL${codes === 'false' ? '' : ` OR ${codes}`})`;
+  const rule = ruleSql(column);
+  return `(${valueSql(column)} IS NULL${codes === 'false' ? '' : ` OR ${codes}`})${rule ? ` AND ${rule}` : ''}`;
 }
 
 function uniqueBy<T>(items: T[], key: (item: T) => string): T[] {

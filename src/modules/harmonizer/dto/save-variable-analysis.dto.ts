@@ -70,6 +70,11 @@ export class SaveVariableAnalysisDto {
   universeRule?: UniverseRuleDto | null;
 
   @IsOptional()
+  @ValidateNested({ message: 'indicatorRule must be an object or null.' })
+  @Type(() => UniverseRuleDto)
+  indicatorRule?: UniverseRuleDto | null;
+
+  @IsOptional()
   @IsString({ message: 'positiveValue must be a string or null.' })
   positiveValue?: string | null;
 

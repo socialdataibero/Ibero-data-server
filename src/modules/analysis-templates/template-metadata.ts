@@ -22,6 +22,12 @@ export interface VariableCategory {
   label: string;
 }
 
+/** The records whose `column` (a number of the file) is at least `min`. */
+export interface UniverseRule {
+  column: string;
+  min: number;
+}
+
 export interface VariableMetadataColumn {
   name: string;
   role: VariableRole;
@@ -37,8 +43,12 @@ export interface VariableMetadataColumn {
   missingCount?: number;
   /** Who was asked, e.g. "población de 5 años y más". An empty cell is outside it ("no aplica"). */
   universe?: string;
-  /** The records whose `column` (a number of the file) is at least `min`; the others are outside. */
-  universeRule?: { column: string; min: number };
+  /** Who was asked, when `universe` names the narrower universe of the indicator. */
+  questionUniverse?: string;
+  /** From what age the question is asked; the records that do not meet it are outside. */
+  universeRule?: UniverseRule;
+  /** The universe of the indicator, when it is narrower than the question's. Both must hold. */
+  indicatorRule?: UniverseRule;
   /** Label of an empty cell when the variable is a group, e.g. "No aplica (menores de 12 años)". */
   notApplicableLabel?: string;
   /** Dichotomous: the code that counts as "yes", and how to say it. */
@@ -183,11 +193,41 @@ function column(
       : {}),
     ...(c.universe ? { universe: c.universe } : {}),
     ...(c.universeRule ? { universeRule: c.universeRule } : {}),
+    ...(c.indicatorRule ? { indicatorRule: c.indicatorRule } : {}),
     ...(c.notApplicableLabel ? { notApplicableLabel: c.notApplicableLabel } : {}),
     ...(c.positiveValue ? { positiveValue: c.positiveValue } : {}),
     ...(positive ? { positiveLabel: positive } : {}),
     ...(c.unit ? { unit: c.unit } : {}),
     ...(c.geoLevel ? { geoLevel: LEVEL_TEXT[c.geoLevel] ?? c.geoLevel } : {}),
+  };
+}
+
+/**
+ * The texts of a universe that a rule decides. What was written describes the question ("población
+ * de 3 años y más"), so an indicator with a universe of its own is named from its rule, and so is
+ * a question whose universe nobody wrote.
+ */
+function withRuleTexts(
+  described: VariableMetadataColumn,
+  columns: SourceMetadataColumn[],
+  unit: string,
+): VariableMetadataColumn {
+  const { universeRule: asked, indicatorRule: own } = described;
+  const narrower = own && !(asked?.column === own.column && asked.min >= own.min);
+  const rule = narrower ? own : described.universe ? undefined : asked;
+  if (!rule) return described;
+  const by = columns.find((c) => c.name === rule.column);
+  const name = (by?.label ?? rule.column).toLowerCase();
+  const people = unit === 'person' ? 'población' : (UNIT_PLURAL[unit] ?? unit);
+  const inYears = by?.unit === 'años';
+  return {
+    ...described,
+    ...(narrower ? { questionUniverse: described.universe ?? 'toda la población' } : {}),
+    universe: inYears ? `${people} de ${rule.min} años y más` : `${people} con ${name} de ${rule.min} o más`,
+    notApplicableLabel:
+      !narrower && described.notApplicableLabel
+        ? described.notApplicableLabel
+        : `No aplica (${inYears ? `menores de ${rule.min} años` : `${name} menor que ${rule.min}`} o sin dato de ${name})`,
   };
 }
 
@@ -224,12 +264,14 @@ export function templateMetadata(
             ? 'psu'
             : ['weight', 'stratum', 'psu'].includes(c.role ?? '') ? null : (c.role ?? null);
     if (!role) continue;
-    const described = column(c, role, edition);
+    const described = withRuleTexts(column(c, role, edition), metadata.columns, unit);
     columns.push(described);
     if (role === 'measure' && c.disaggregation?.cuts?.length) {
       columns.push({
         ...cutColumn(described, c.disaggregation.cuts, metadata.columns.map((m) => m.name)),
         ...(described.universeRule ? { universeRule: described.universeRule } : {}),
+        ...(described.indicatorRule ? { indicatorRule: described.indicatorRule } : {}),
+        ...(described.questionUniverse ? { questionUniverse: described.questionUniverse } : {}),
       });
     }
   }

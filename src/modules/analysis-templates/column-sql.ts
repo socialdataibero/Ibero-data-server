@@ -1,6 +1,6 @@
 import { quoteIdent } from '../analysis/recipe.js';
 import { matchesCodesSql } from '../harmonizer/column-checks.js';
-import type { VariableMetadataColumn } from './template-metadata.js';
+import type { UniverseRule, VariableMetadataColumn } from './template-metadata.js';
 
 /** The rules of a variable (its value, its universe, its "not specified" codes) as DuckDB SQL. */
 
@@ -15,10 +15,22 @@ export function notMissing(column: VariableMetadataColumn, include: boolean): st
   return include || codes.length === 0 ? '' : ` AND NOT (${matchesCodesSql(valueSql(column), codes)})`;
 }
 
-/** The universe rule of `column` as SQL (`EDAD >= 15`, false without a value), or `null`. */
+/**
+ * The rules of the universe of `column`: the age its question is asked from and that of its
+ * indicator. Over the same variable they are one, the stricter.
+ */
+export function rulesOf({ universeRule, indicatorRule }: VariableMetadataColumn): UniverseRule[] {
+  if (!universeRule || !indicatorRule) return [universeRule ?? indicatorRule].filter((r) => r !== undefined);
+  if (universeRule.column !== indicatorRule.column) return [universeRule, indicatorRule];
+  return [universeRule.min > indicatorRule.min ? universeRule : indicatorRule];
+}
+
+/** The universe rules of `column` as SQL (`EDAD >= 15`, false without a value), or `null`. */
 export function ruleSql(column: VariableMetadataColumn): string | null {
-  const rule = column.universeRule;
-  return rule ? `COALESCE(TRY_CAST(${quoteIdent(rule.column)} AS DOUBLE) >= ${Number(rule.min)}, false)` : null;
+  const rules = rulesOf(column).map(
+    (rule) => `COALESCE(TRY_CAST(${quoteIdent(rule.column)} AS DOUBLE) >= ${Number(rule.min)}, false)`,
+  );
+  return rules.length > 0 ? rules.join(' AND ') : null;
 }
 
 /** In the universe of `column`: it was asked (not empty) and, with a rule, the rule holds. */

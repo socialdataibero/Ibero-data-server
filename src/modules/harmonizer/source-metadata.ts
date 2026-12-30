@@ -243,10 +243,12 @@ export interface SourceMetadataColumn {
   /** Who was asked; an empty cell is outside it ("no aplica"). */
   universe?: string;
   /**
-   * A narrower universe that can be computed: the records whose `column` (another column of the
-   * file, a number) is at least `min`. Records outside it are "no aplica" too.
+   * From what age the question is asked: the records whose `column` (another column of the file,
+   * a number) is at least `min`. Records outside it are "no aplica" too.
    */
   universeRule?: { column: string; min: number };
+  /** The universe of the indicator, when it is narrower: same shape, and both must hold. */
+  indicatorRule?: { column: string; min: number };
   /** Codes and labels, in catalog order (variables of categories only). */
   categories?: SourceMetadataCategory[];
   /** Dichotomous: the code that counts as "yes". */
@@ -432,6 +434,7 @@ export function buildSourceMetadata(input: MetadataInput): SourceMetadata | null
         ...(variable?.label ? { label: variable.label } : {}),
         ...(a?.universe ? { universe: a.universe } : {}),
         ...(a?.universeRule ? { universeRule: { column: a.universeRule.variable, min: a.universeRule.min } } : {}),
+        ...(a?.indicatorRule ? { indicatorRule: { column: a.indicatorRule.variable, min: a.indicatorRule.min } } : {}),
         ...(variable && variable.categories.length > 0 ? { categories: variable.categories } : {}),
         ...(a?.positiveValue ? { positiveValue: a.positiveValue } : {}),
         ...(notApplicableLabel ? { notApplicableLabel } : {}),
@@ -565,6 +568,10 @@ function readColumn(c: unknown): SourceMetadataColumn | null {
   const missing = readMissing(c, false);
   if (!missing) return null;
   const text = (key: string) => (isText(c[key]) ? { [key]: c[key] as string } : {});
+  const rule = (key: 'universeRule' | 'indicatorRule') => {
+    const r = c[key];
+    return isRecord(r) && isText(r.column) && typeof r.min === 'number' ? { [key]: { column: r.column, min: r.min } } : {};
+  };
   const categories = readCategories(c.categories);
   const disaggregation = readDisaggregation(c.disaggregation);
   return {
@@ -573,9 +580,8 @@ function readColumn(c: unknown): SourceMetadataColumn | null {
     ...text('role'),
     ...text('label'),
     ...text('universe'),
-    ...(isRecord(c.universeRule) && isText(c.universeRule.column) && typeof c.universeRule.min === 'number'
-      ? { universeRule: { column: c.universeRule.column, min: c.universeRule.min } }
-      : {}),
+    ...rule('universeRule'),
+    ...rule('indicatorRule'),
     ...(categories ? { categories } : {}),
     ...text('positiveValue'),
     ...text('notApplicableLabel'),
