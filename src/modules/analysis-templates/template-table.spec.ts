@@ -6,12 +6,12 @@ const row = (over: Partial<ResultRow>): ResultRow => ({
   cve: '01', nombre: 'Aguascalientes', grupo_codigo: null, grupo: null, corte_codigo: null,
   corte: null, desagregaciones: {}, num: 25, den: 200, den_total: null, ee: null, ee_total: null,
   ee_num: null, casos: 10, casos_total: null, casos_num: null,
-  proporcion: null, promedio: null, cv: null, li: null, ls: null, precision: 'sin error de muestreo', motivo: '',
+  proporcion: null, promedio: null, razon: null, cv: null, li: null, ls: null, precision: 'sin error de muestreo', motivo: '',
   proporcion_total: null, cv_total: null, li_total: null, ls_total: null, precision_total: null, motivo_total: null,
   cv_num: null, li_num: null, ls_num: null, precision_num: null, motivo_num: null, es_total: true, ...over,
 });
 
-const result = (kind: 'proportion' | 'mean', rows: ResultRow[], breakdowns: TemplateResult['dimensions']['breakdowns'] = []) =>
+const result = (kind: 'proportion' | 'mean' | 'ratio', rows: ResultRow[], breakdowns: TemplateResult['dimensions']['breakdowns'] = []) =>
   ({ value: { kind, label: '', unit: null }, dimensions: { group: null, series: null, breakdowns }, rows }) as unknown as TemplateResult;
 
 describe('templateTable', () => {
@@ -34,6 +34,13 @@ describe('templateTable', () => {
     const t = templateTable(result('proportion', [row({ den_total: 1000, proporcion: 0.125, proporcion_total: 0.025 })]));
     expect(t.rows[0]).toMatchObject({ porcentaje: 12.5, porcentaje_total: 2.5 });
     expect(templateTable(result('proportion', [row({ ee: 0.012 })])).rows[0].ee).toBeCloseTo(1.2);
+  });
+
+  it('a ratio goes with its multiplier already, like its error and its interval', () => {
+    const t = templateTable(result('ratio', [row({ razon: 95.28507, ee: 0.25, li: 94.9, ls: 95.7 })]));
+    expect(t.rows[0]).toMatchObject({ razon: 95.29, ee: 0.25, li: 94.9, ls: 95.7 });
+    expect(t.types.razon).toBe('DOUBLE');
+    expect(t.columns).not.toContain('porcentaje');
   });
 
   it('scales the interval of a proportion like its error, not its coefficient of variation nor the count', () => {

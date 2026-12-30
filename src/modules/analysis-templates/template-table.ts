@@ -25,7 +25,8 @@ function rounded(value: number | null, scale: number): number | null {
 /**
  * The table a published template result is saved as: the same columns as the CSV download (one
  * code and label column per breakdown, `*` and `Todos` for its total) plus the value itself, so the analysis reads
- * on its own without the template (a percentage for proportions, the mean for means; standard
+ * on its own without the template (a percentage for proportions, the mean for means, the ratio with
+ * its multiplier for ratios; standard
  * errors and intervals of proportions in percentage points, those of the count in the units
  * counted).
  */
@@ -36,8 +37,9 @@ export function templateTable(result: TemplateResult): TemplateTable {
   const cases = CASE_COLUMNS.filter(has);
   const precision = PRECISION_COLUMNS.filter(has);
   const breakdowns = result.dimensions.breakdowns ?? [];
-  const proportion = result.value.kind === 'proportion';
-  const valueColumn = proportion ? 'porcentaje' : 'promedio';
+  const { kind } = result.value;
+  const proportion = kind === 'proportion';
+  const valueColumn = { proportion: 'porcentaje', mean: 'promedio', ratio: 'razon' }[kind];
   const withTotal = proportion && has('den_total');
 
   const columns = [
@@ -67,7 +69,7 @@ export function templateTable(result: TemplateResult): TemplateTable {
       row[`desag_${b.column.toLowerCase()}`] =
         code === null ? 'Todos' : (b.categories.find((c) => c.code === code)?.label ?? code);
     }
-    row[valueColumn] = rounded(proportion ? r.proporcion : r.promedio, proportion ? 100 : 1);
+    row[valueColumn] = rounded(proportion ? r.proporcion : kind === 'ratio' ? r.razon : r.promedio, proportion ? 100 : 1);
     if (withTotal) row.porcentaje_total = rounded(r.proporcion_total, 100);
     for (const c of numbers) {
       const scaled = proportion && SCALED.has(c);

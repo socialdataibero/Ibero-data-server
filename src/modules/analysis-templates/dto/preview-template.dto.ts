@@ -1,5 +1,16 @@
-import { ArrayMaxSize, IsArray, IsIn, IsOptional, IsString, IsUUID, ValidateBy, ValidateIf } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsIn, IsOptional, IsString, IsUUID, MaxLength, ValidateBy, ValidateIf } from 'class-validator';
 import { isConditionInput, type ConditionInput } from '../conditions.js';
+import { CRITERION_IDS, type CriterionId } from '../criteria.js';
+import { MULTIPLIERS, type Multiplier } from '../ratio.js';
+
+const IsCondition = (field: string) =>
+  ValidateBy(
+    { name: 'isCondition', validator: { validate: isConditionInput } },
+    {
+      each: true,
+      message: `${field} can only contain variable names or { variable, valores } or { variable, rangos } objects; rangos are [from, to] pairs of whole numbers, in order, where null is no limit.`,
+    },
+  );
 
 /** A template run without saving (`POST …/analyses/templates/preview`). */
 export class PreviewTemplateDto {
@@ -18,15 +29,42 @@ export class PreviewTemplateDto {
   @IsOptional()
   @IsArray({ message: 'conditions must be a list.' })
   @ArrayMaxSize(6, { message: 'conditions can have at most 6 items.' })
-  @ValidateBy(
-    { name: 'isCondition', validator: { validate: isConditionInput } },
-    {
-      each: true,
-      message:
-        'conditions can only contain variable names or { variable, valores } or { variable, rangos } objects; rangos are [from, to] pairs of whole numbers, in order, where null is no limit.',
-    },
-  )
+  @IsCondition('conditions')
   conditions?: ConditionInput[];
+
+  /** Ratio: one with a name (`presets` of the listing), instead of its two parts. */
+  @IsOptional()
+  @IsString({ message: 'preset must be a string.' })
+  preset?: string | null;
+
+  /** Ratio: the conditions of each part, 1 to 3, met all at once. */
+  @IsOptional()
+  @IsArray({ message: 'numerator must be a list.' })
+  @ArrayMaxSize(3, { message: 'numerator can have at most 3 items.' })
+  @IsCondition('numerator')
+  numerator?: ConditionInput[];
+
+  @IsOptional()
+  @IsArray({ message: 'denominator must be a list.' })
+  @ArrayMaxSize(3, { message: 'denominator can have at most 3 items.' })
+  @IsCondition('denominator')
+  denominator?: ConditionInput[];
+
+  /** Ratio: what the user calls the one they wrote. */
+  @IsOptional()
+  @IsString({ message: 'ratioName must be a string.' })
+  @MaxLength(200, { message: 'ratioName can have at most 200 characters.' })
+  ratioName?: string;
+
+  /** Ratio: counts only the indigenous population of this definition; `null` or absent: everyone. */
+  @IsOptional()
+  @IsIn(CRITERION_IDS, { message: `criterion must be one of ${CRITERION_IDS.join(', ')}.` })
+  criterion?: CriterionId | null;
+
+  /** Ratio: per 100 (the default) or per 1000. */
+  @IsOptional()
+  @IsIn(MULTIPLIERS, { message: `multiplier must be one of ${MULTIPLIERS.join(', ')}.` })
+  multiplier?: Multiplier;
 
   /** Weighted mean: the measure. */
   @IsOptional()

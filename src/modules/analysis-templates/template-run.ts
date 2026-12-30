@@ -17,6 +17,18 @@ import {
   type Condition,
   type ConditionInput,
 } from './conditions.js';
+import {
+  fileCriterionSql,
+  planRatio,
+  ratioMissingSql,
+  ratioPopulation,
+  ratioSql,
+  ratioTexts,
+  ratioWarnings,
+  type Multiplier,
+  type RatioPlan,
+  type RatioRequest,
+} from './ratio.js';
 import { distributionEstimatesSql } from './distribution-estimates.js';
 import { finalStep, omitLowPrecision, type FinalStepInput, type NoDesign, type Precision } from './final-step.js';
 import {
@@ -44,7 +56,7 @@ import {
  * template with recipes generated from JSON contracts; the shape of the answer stays.
  */
 
-export interface TemplateRequest {
+export interface TemplateRequest extends RatioRequest {
   templateId: string;
   variable?: string;
   conditions?: ConditionInput[];
@@ -91,9 +103,13 @@ export interface ResultRow {
   casos_total: number | null;
   /** Those behind `num`; `null` in a mean, where they are `casos`. */
   casos_num: number | null;
-  /** The figure: a share from 0 to 1 (proportion, distribution) or a mean. The other is `null`. */
+  /**
+   * The figure: a share from 0 to 1 (proportion, distribution), a mean, or a ratio already per 100
+   * or per 1000, like its `ee`, `li` and `ls`. The others are `null`.
+   */
   proporcion: number | null;
   promedio: number | null;
+  razon: number | null;
   /** Coefficient of variation, 90% interval, precision and its reason (`final-step.ts`). */
   cv: number | null;
   li: number | null;
@@ -139,6 +155,14 @@ export interface TemplateResult {
     breakdowns: string[];
     missing: MissingChoice | null;
     lowPrecision: LowPrecisionChoice;
+    /** Only in a ratio: its parts, also those of one with a name. */
+    ratio: {
+      preset: string | null;
+      numerator: ConditionInput[];
+      denominator: ConditionInput[];
+      criterion: string | null;
+      multiplier: Multiplier;
+    } | null;
   };
   /** Which result columns are what, so a chart can be built without reading the template. */
   dimensions: {
@@ -146,9 +170,23 @@ export interface TemplateResult {
     series: { column: 'criterio' | 'corte'; codeColumn: 'criterio' | 'corte_codigo'; label: string } | null;
     breakdowns: { column: string; label: string; categories: { code: string; label: string }[] }[];
   };
-  value: { kind: 'proportion' | 'mean'; label: string; unit: string | null };
+  value: {
+    kind: 'proportion' | 'mean' | 'ratio';
+    label: string;
+    unit: string | null;
+    /** A figure to compare with, in the scale of the figures: as many men as women. */
+    reference?: { value: number; label: string };
+  };
   bases: { id: Base | 'both'; label: string; note: string; description: string }[] | null;
-  texts: { title: string; question: string; note: string; missing: string | null };
+  texts: {
+    title: string;
+    question: string;
+    note: string;
+    missing: string | null;
+    /** Only in a ratio: the population it is about, and what a figure says (`{razon}`). */
+    subtitle?: string;
+    reading?: string;
+  };
   warnings: TemplateWarning[];
   /** `order`: how the bars start, as in the catalog or from the largest figure. */
   charts: { recommended: string; compatible: string[]; order: 'catalog' | 'value' };
@@ -195,6 +233,7 @@ interface Plan {
   variable: VariableMetadataColumn | null;
   conditions: Condition[];
   measure: VariableMetadataColumn | null;
+  ratio: RatioPlan | null;
   group: VariableMetadataColumn | null;
   breakdowns: VariableMetadataColumn[];
   include: boolean;
@@ -255,28 +294,40 @@ export function planTemplate(request: TemplateRequest, metadata: VariableMetadat
   }
   const spec = (name: string) => template.inputs.find((i) => i.name === name);
 
+  const conditionColumn = (takes: InputSpec, input: ConditionInput) =>
+    // The name alone means "yes", so it needs a yes/no variable; values and ranges do not.
+    typeof input === 'string'
+      ? resolveInput(takes, input, metadata)!
+      : resolveInput({ ...takes, roles: CONDITION_ROLES }, input.variable, metadata)!;
+  const checkCount = (name: string, conditions: unknown[]) => {
+    const { min, max } = spec(name)!.multiple!;
+    if (conditions.length < min || conditions.length > max) {
+      bad('template_input_count', `Choose between ${min} and ${max} conditions.`, { input: name, min, max });
+    }
+  };
+
   const conditionSpec = spec('conditions');
   let conditions: Condition[] = [];
   if (conditionSpec) {
-    const resolved = (request.conditions ?? []).map((input) => {
-      // The name alone means "yes", so it needs a yes/no variable; values and ranges do not.
-      const takes = typeof input === 'string' ? conditionSpec : { ...conditionSpec, roles: CONDITION_ROLES };
-      return resolveCondition(input, resolveInput(takes, typeof input === 'string' ? input : input.variable, metadata)!);
-    });
+    const resolved = (request.conditions ?? []).map((input) =>
+      resolveCondition(input, conditionColumn(conditionSpec, input)));
     // The same condition twice is one, however it was written.
     conditions = [...new Map(resolved.map((c) => [c.id, c])).values()];
-    const { min, max } = conditionSpec.multiple!;
-    if (conditions.length < min || conditions.length > max) {
-      bad('template_input_count', `Choose between ${min} and ${max} conditions.`, { input: 'conditions', min, max });
-    }
+    checkCount('conditions', conditions);
   }
+  const ratio = template.id === 'ratio'
+    ? planRatio(request, metadata, (name, inputs) => {
+        checkCount(name, inputs);
+        return inputs.map((input) => conditionColumn(spec(name)!, input));
+      })
+    : null;
   const variableSpec = spec('variable');
   const variable = variableSpec ? resolveInput(variableSpec, request.variable, metadata) : null;
   const measureSpec = spec('measure');
   const measure = measureSpec ? resolveInput(measureSpec, request.measure, metadata) : null;
   const group = resolveInput(spec('group')!, request.group, metadata);
 
-  const main = [...conditions.map((c) => c.column), variable, measure].filter((c): c is VariableMetadataColumn => c !== null);
+  const main = [...conditions.map((c) => c.column), variable, measure, ...(ratio?.columns ?? [])].filter((c): c is VariableMetadataColumn => c !== null);
   const breakdowns = resolveBreakdowns(
     request.breakdowns ?? [],
     spec('breakdowns')!.roles,
@@ -323,6 +374,7 @@ export function planTemplate(request: TemplateRequest, metadata: VariableMetadat
     variable,
     conditions,
     measure,
+    ratio,
     group,
     breakdowns,
     include,
@@ -379,6 +431,7 @@ function ratioSetsOf(plan: Plan, split: VariableMetadataColumn[]): RatioSet[] {
       ];
     });
   }
+  if (plan.ratio) return [both('ratio', { source: 'data', ...ratioSql(plan.ratio, plan.include) })];
   const m = plan.measure!;
   const valid = `${inUniverse(m)}${notMissing(m, false)}`;
   return [
@@ -393,7 +446,7 @@ function ratioSetsOf(plan: Plan, split: VariableMetadataColumn[]): RatioSet[] {
 
 /** The variables a plan estimates with (not the ones it is split by). */
 function estimated(plan: Plan): VariableMetadataColumn[] {
-  return [plan.variable, plan.measure, ...conditionColumns(plan)].filter((c) => c !== null);
+  return [plan.variable, plan.measure, ...conditionColumns(plan), ...(plan.ratio?.columns ?? [])].filter((c) => c !== null);
 }
 
 /** The variables of the conditions, each once: two age ranges are one variable. */
@@ -479,6 +532,11 @@ function estimateQueries(plan: Plan): { sets: RatioSet[]; queries: PlannedQuery[
       sql: `SELECT (count(*) FILTER (WHERE ${meanRule}))::INTEGER FROM data`,
       read: (rows) => Number(rows[0]?.[0] ?? 0),
     });
+  }
+  if (plan.ratio) {
+    for (const sql of [ratioMissingSql(plan.ratio), fileCriterionSql(plan.ratio)]) {
+      if (sql) queries.push({ sql, read: (rows) => Number(rows[0]?.[0] ?? 0) });
+    }
   }
   return { sets, queries };
 }
@@ -617,14 +675,15 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
     metadata.design !== 'sample' ? null : plan.design.stratum === null ? 'undeclared' : missingDesign ? 'incomplete' : null;
   /** The columns of a row that come from its estimate, through the final step. */
   const figures = (
-    column: VariableMetadataColumn,
+    columns: VariableMetadataColumn[],
     groupCode: string | null,
     e: Figure['estimate'],
     whole?: Figure['estimate'],
   ) => {
-    const unknown = groupCode !== null && (noInformation.get(groupCode)?.has(column.name) ?? false);
-    const kind = template.id === 'weighted_mean' ? 'mean' : 'proportion';
-    const shared = { noDesign, noInformation: unknown };
+    const unknown = groupCode !== null && columns.some((c) => noInformation.get(groupCode)?.has(c.name));
+    const kind = figureKind(plan);
+    const shared = { noDesign, noInformation: unknown, bounded: plan.ratio?.preset?.bounded };
+    const scaled = (value: number | null) => (value === null ? null : value * (plan.ratio?.multiplier ?? 1));
     const step = (input: FinalStepInput) =>
       plan.lowPrecision === 'omit' ? omitLowPrecision(finalStep(input)) : finalStep(input);
     const own = step({ kind, num: e.y, den: e.x, se: e.se, cases: e.cases, ...shared });
@@ -640,7 +699,7 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
       num: unknown || (number ? number.value === null : own.precision === 'baja' && own.value === null) ? null : e.y,
       den: unknown ? null : e.x,
       den_total: unknown ? null : (whole?.x ?? null),
-      ee: own.se,
+      ee: scaled(own.se),
       ee_total: total?.se ?? null,
       ee_num: number?.se ?? null,
       casos: e.cases,
@@ -648,9 +707,10 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
       casos_num: counted.casesY ?? null,
       proporcion: kind === 'proportion' ? own.value : null,
       promedio: kind === 'mean' ? own.value : null,
+      razon: kind === 'ratio' ? scaled(own.value) : null,
       cv: own.cv,
-      li: own.li,
-      ls: own.ls,
+      li: scaled(own.li),
+      ls: scaled(own.ls),
       precision: own.precision,
       motivo: own.motivo,
       proporcion_total: total?.value ?? null,
@@ -695,7 +755,7 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
         corte_codigo: id,
         corte: null,
         desagregaciones,
-        ...figures(c, groupCode, o, t),
+        ...figures([c], groupCode, o, t),
         es_total: groupCode === null,
       });
       const keyOf = (e: Figure) => JSON.stringify([e.groupCode, Object.values(e.desagregaciones)]);
@@ -719,10 +779,27 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
       corte_codigo: null,
       corte: null,
       desagregaciones,
-      ...figures(m, groupCode, e),
+      ...figures([m], groupCode, e),
       es_total: groupCode === null,
     });
     rows = means.map(build).sort(byRow);
+  } else if (plan.ratio) {
+    const { ratio } = plan;
+    indicator = ratio.name;
+    const criterio = ratioPopulation(ratio);
+    const build = ({ estimate: e, groupCode, desagregaciones }: Figure): ResultRow => ({
+      ...base,
+      indicador: indicator,
+      criterio,
+      ...place(groupCode),
+      ...groupColumns(groupCode),
+      corte_codigo: null,
+      corte: null,
+      desagregaciones,
+      ...figures(ratio.columns, groupCode, e),
+      es_total: groupCode === null,
+    });
+    rows = estimates.get('ratio')!.map(build).sort(byRow);
   } else {
     const v = plan.variable!;
     indicator = `${v.label}, ${v.universe ?? 'toda la población'}`;
@@ -735,7 +812,7 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
       corte_codigo: category,
       corte: labelOf(v, category),
       desagregaciones,
-      ...figures(v, groupCode, e),
+      ...figures([v], groupCode, e),
       es_total: groupCode === null,
     });
     rows = estimates
@@ -766,6 +843,13 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
       breakdowns: plan.breakdowns.map((c) => c.name),
       missing: plan.missing,
       lowPrecision: plan.lowPrecision,
+      ratio: plan.ratio && {
+        preset: plan.ratio.preset?.id ?? null,
+        numerator: plan.ratio.numerator.conditions.map((c) => c.input),
+        denominator: plan.ratio.denominator.conditions.map((c) => c.input),
+        criterion: plan.ratio.criterion?.id ?? null,
+        multiplier: plan.ratio.multiplier,
+      },
     },
     dimensions: {
       group: group
@@ -791,16 +875,33 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
           .map((value) => ({ code: value, label: labelOf(c, value) })),
       })),
     },
-    value:
-      template.id === 'weighted_mean'
-        ? { kind: 'mean', label: `${plan.measure!.label} promedio`, unit: plan.measure!.unit ?? null }
-        : { kind: 'proportion', label: 'Porcentaje', unit: null },
+    value: valueOf(plan),
     bases: template.id === 'proportion' ? proportionBases(plan) : null,
     texts: texts(plan, indicator, missingCounts, meanExcluded),
-    warnings: warnings(plan, rows, missingDesign),
+    warnings: warnings(plan, rows, missingDesign, plan.ratio ? (missingCounts[1] ?? 0) : 0),
     charts: { ...charts(plan), order: chartOrder(plan) },
     rows,
   };
+}
+
+function figureKind(plan: Plan): TemplateResult['value']['kind'] {
+  return plan.ratio ? 'ratio' : plan.template.id === 'weighted_mean' ? 'mean' : 'proportion';
+}
+
+function valueOf(plan: Plan): TemplateResult['value'] {
+  const { ratio, measure } = plan;
+  if (ratio) {
+    const { multiplier, denominator } = ratio;
+    return {
+      kind: 'ratio',
+      label: `Por cada ${multiplier} ${denominator.text}`,
+      unit: null,
+      ...(ratio.preset?.parity ? { reference: { value: multiplier, label: 'Paridad' } } : {}),
+    };
+  }
+  return measure
+    ? { kind: 'mean', label: `${measure.label} promedio`, unit: measure.unit ?? null }
+    : { kind: 'proportion', label: 'Porcentaje', unit: null };
 }
 
 function methodNote(plan: Plan): string {
@@ -849,6 +950,9 @@ function texts(
   const byGroup = `${group ? ` por ${lowerFirst(group.label)}` : ''}${crossed ? `, según ${crossed}` : ''}`;
   const sample = metadata.design === 'sample';
 
+  if (plan.ratio) {
+    return ratioTexts(plan.ratio, plan.include, missingCounts[0] ?? 0, { byGroup, inEach, method: methodNote(plan) });
+  }
   if (template.id === 'proportion') {
     const labels = plan.conditions.map((c) => lowerFirst(c.label));
     const missing = missingCounts.reduce((a, b) => a + b, 0);
@@ -919,7 +1023,13 @@ function domainNames(plan: Plan, rows: ResultRow[]): string {
   return [...names].map((name) => `«${name}»`).join(', ').replace(/, (?=[^,]*$)/, ' y ');
 }
 
-function warnings(plan: Plan, rows: ResultRow[], missingDesign: boolean): TemplateWarning[] {
+function warnings(
+  plan: Plan,
+  rows: ResultRow[],
+  missingDesign: boolean,
+  /** Records where the criterion of a ratio and that column of the file disagree. */
+  disagreements: number,
+): TemplateWarning[] {
   const out: TemplateWarning[] = [];
   const { metadata, template } = plan;
   const sample = metadata.design === 'sample';
@@ -989,6 +1099,22 @@ function warnings(plan: Plan, rows: ResultRow[], missingDesign: boolean): Templa
         message: `En ${domainNames(plan, empty)} nadie tiene dato de la medida: el promedio no se puede calcular y la celda queda vacía.`,
       });
     }
+    if (plan.ratio) {
+      out.push(...ratioWarnings(plan.ratio, disagreements));
+      if (empty.length > 0) {
+        out.push({
+          code: 'empty_universe',
+          message: `En ${domainNames(plan, empty)} no hay registros que cumplan la condición del denominador: la razón no se puede calcular y la celda queda vacía.`,
+        });
+      }
+      const undefinedPrecision = rows.filter((r) => r.precision === 'no definida');
+      if (undefinedPrecision.length > 0) {
+        out.push({
+          code: 'precision_undefined',
+          message: `En ${domainNames(plan, undefinedPrecision)} el error estándar es 0, porque la razón es 0 o porque todos los registros del grupo están en una sola UPM: su precisión no se puede evaluar.`,
+        });
+      }
+    }
     lowPrecision((r) => r.precision);
   }
   // A count can have low precision when its percentage does not.
@@ -1015,6 +1141,11 @@ function charts(plan: Plan): Omit<TemplateResult['charts'], 'order'> {
       : plan.conditions.length === 1
         ? { recommended: 'numero_destacado', compatible: ['numero_destacado', 'barras_horizontales', 'tabla'] }
         : { recommended: 'barras_horizontales', compatible: ['barras_horizontales', 'tabla'] };
+  }
+  if (plan.ratio) {
+    return grouped
+      ? { recommended: 'barras_horizontales', compatible: ['barras_horizontales', 'lollipop', 'tabla'] }
+      : { recommended: 'numero_destacado', compatible: ['numero_destacado', 'tabla'] };
   }
   if (plan.template.id === 'weighted_mean') {
     return grouped

@@ -25,7 +25,7 @@ export type Precision =
   | 'diseño no declarado';
 
 /** What the figure is: it decides the limits of the interval and the words of the reason. */
-export type FigureKind = 'proportion' | 'mean' | 'count';
+export type FigureKind = 'proportion' | 'mean' | 'ratio' | 'count';
 
 /** Why a source has no standard errors at all, when it is not that nothing was sampled. */
 export type NoDesign = 'undeclared' | 'incomplete';
@@ -41,6 +41,8 @@ export interface FinalStepInput {
   noDesign: NoDesign | null;
   /** The source declares this place without enough sample, and a variable has no answers in it. */
   noInformation: boolean;
+  /** A ratio whose numerator is part of its denominator: its interval does not go over 1. */
+  bounded?: boolean;
 }
 
 export interface FinalStep {
@@ -71,6 +73,12 @@ const WORDS: Record<FigureKind, { empty: string; few: string; zero: string; same
     few: 'con dato de la medida',
     zero: 'promedio igual a 0',
     same: 'el mismo promedio',
+  },
+  ratio: {
+    empty: 'sin registros en el denominador',
+    few: 'en el denominador',
+    zero: 'razón igual a 0',
+    same: 'la misma razón',
   },
   count: { empty: '', few: 'en el conteo', zero: 'conteo igual a 0', same: 'el mismo conteo' },
 };
@@ -114,9 +122,9 @@ export function finalStep(input: FinalStepInput): FinalStep {
     value,
     se,
     cv,
-    // A share stays between 0 and 1 and a count is not negative; a mean can be.
+    // A share stays between 0 and 1, and a ratio and a count are not negative; a mean can be.
     li: li === null || kind === 'mean' ? li : Math.max(0, li),
-    ls: ls === null || kind !== 'proportion' ? ls : Math.min(1, ls),
+    ls: ls === null || !(kind === 'proportion' || input.bounded) ? ls : Math.min(1, ls),
     precision,
     motivo,
   };

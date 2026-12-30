@@ -127,20 +127,49 @@ describe('second-round fixtures', () => {
     });
   });
 
-  // The two sides of the ratios by age, before the template that divides them (ticket 9).
-  it.each<[string, ConditionRange[], ConditionRange[]]>([
-    ['Razón de dependencia', [[0, 14], [65, null]], [[15, 64]]],
-    ['Índice de envejecimiento', [[60, null]], [[0, 14]]],
-  ])('numerator and denominator of «%s»', async (indicator, above, below) => {
-    const expected = expectedRows('razon/razon_esperado.csv', (r) =>
-      r.escenario === 'excluir' && r.indicador === indicator && r.criterio === 'Población total' && r.sexo === 'Todos');
-    const counts = async (rangos: ConditionRange[]) => {
-      const rows = await run('razon', { templateId: 'proportion', conditions: [{ variable: 'edad', rangos }], group: 'entidad' });
-      return Object.fromEntries(rows.map((r) => [r.es_total ? '00' : r.cve, r.num]));
-    };
-    const side = (name: 'num' | 'den') => Object.fromEntries(expected.map((r) => [r.cve, Number(r[name])]));
-    expect(await counts(above)).toEqual(side('num'));
-    expect(await counts(below)).toEqual(side('den'));
+  // The nine ratios of the case with their criteria: its 144 rows, every column.
+  it.each(['excluir', 'incluir'])('ratios, missing answers: %s', async (scenario) => {
+    const COLUMNS = ['num', 'den', 'razon', 'ee', 'cv', 'li', 'ls', 'casos'] as const;
+    const ages = (from: number) => ({
+      ratioName: `Personas de ${from} años y más por cada 100 de 15 a 64`,
+      numerator: [{ variable: 'edad', rangos: [[from, null]] as ConditionRange[] }],
+      denominator: [{ variable: 'edad', rangos: [[15, 64]] as ConditionRange[] }],
+    });
+    const runs: Partial<TemplateRequest>[] = [
+      ...([null, 'lengua', 'autoadscripcion', 'habla_y_se_considera'] as const).map((criterion) => ({
+        preset: 'relacion_hombres_mujeres', criterion,
+      })),
+      ...([null, 'lengua'] as const).flatMap((criterion) => [
+        { preset: 'razon_dependencia_total', criterion, breakdowns: ['sexo'] },
+        { preset: 'indice_envejecimiento', criterion },
+      ]),
+      ...['razon_dependencia_infantil', 'razon_dependencia_vejez', 'monolinguismo', 'hablantes_por_cada_100_que_se_consideran']
+        .map((preset) => ({ preset })),
+      ages(80),
+      ages(100),
+    ];
+    const expected = expectedRows('razon/razon_esperado.csv', (r) => r.escenario === scenario);
+    // Without a criterion the file names the population its own way.
+    const population = (criterio: string) => (criterio.endsWith(', población de 3 años y más') && !criterio.startsWith('Hablantes') ? criterio : '');
+    const key = (r: { indicador: string; cve: string }, criterio: string, sexo: string) =>
+      [r.indicador, population(criterio), r.cve, sexo].join('|');
+    const wanted = new Map(expected.map((r) => [key(r as never, r.criterio, r.sexo), r]));
+    expect(wanted.size).toBe(72);
+
+    const rows = (await Promise.all(runs.map((r) =>
+      run('razon', { templateId: 'ratio', group: 'entidad', missing: scenario === 'incluir' ? 'include' : 'exclude', ...r })))).flat();
+    const sex = { hombre: 'Hombre', mujer: 'Mujer' } as Record<string, string>;
+    const actual = rows.map((r) => [key(r, r.criterio!, sex[r.desagregaciones.sexo ?? ''] ?? 'Todos'), r] as const);
+    expect(actual.map(([k]) => k).sort()).toEqual([...wanted.keys()].sort());
+    for (const [k, r] of actual) {
+      const e = wanted.get(k)!;
+      expect([k, r.precision, r.motivo]).toEqual([k, e.precision, e.motivo]);
+      for (const c of COLUMNS) {
+        if (e[c] === '' || r[c] === null) expect([k, c, r[c]]).toEqual([k, c, e[c] === '' ? null : Number(e[c])]);
+        // The file has 6 decimals and the contract allows 1e-6.
+        else expect(Math.abs(r[c] - Number(e[c])), `${k} ${c}`).toBeLessThanOrEqual(1.000001e-6);
+      }
+    }
   });
 
   it('weighted mean of EDAD: every column of the expected file', async () => {
@@ -165,7 +194,6 @@ describe('second-round fixtures', () => {
 
   describe('pending', () => {
     it.todo('ticket 8: primeros_n_v2');
-    it.todo('ticket 9: razon (its criteria are already compared in criteria.spec.ts)');
     it.todo('ticket 10: embudo');
     it.todo('ticket 11: combinaciones');
     it.todo('ticket 12: brecha');

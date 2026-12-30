@@ -1,18 +1,20 @@
 import { MAX_BREAKDOWNS, origin } from './breakdowns.js';
-import { emptyIsMissing } from './conditions.js';
+import { emptyIsMissing, type ConditionInput } from './conditions.js';
+import { availableCriteria, type CriterionId } from './criteria.js';
+import { availablePresets, START_AGE } from './ratio-presets.js';
 import type { VariableMetadata, VariableMetadataColumn, VariableRole } from './template-metadata.js';
 
 /**
- * The three base templates of the proposal (section 7), written in code for the demo. In the full
+ * The three base templates of the proposal (section 7) and the ratio, written in code for the demo. In the full
  * plan they become JSON contracts checked against their schema and read by a generic orchestrator
  * (`planes-pendientes/plantillas-analisis.md`, phase 5). Names, descriptions and texts are copied
  * from the contracts of the second round (`plantillas_pt2`, ticket 8), in Spanish because they are shown as they are.
  */
 
-export const TEMPLATE_IDS = ['distribution', 'proportion', 'weighted_mean'] as const;
+export const TEMPLATE_IDS = ['distribution', 'proportion', 'weighted_mean', 'ratio'] as const;
 export type TemplateId = (typeof TEMPLATE_IDS)[number];
 
-export type InputName = 'variable' | 'conditions' | 'measure' | 'group' | 'breakdowns';
+export type InputName = 'variable' | 'conditions' | 'numerator' | 'denominator' | 'measure' | 'group' | 'breakdowns';
 export type MissingChoice = 'exclude' | 'include';
 /** What to do with a figure of low precision: show it with a mark, or leave its cell empty. */
 export type LowPrecisionChoice = 'mark' | 'omit';
@@ -40,11 +42,17 @@ export interface TemplateDefinition {
   /** What the chart is for: compare or part of the whole (section 6.8). */
   purpose: 'compare' | 'part_of_whole';
   inputs: InputSpec[];
-  /** Input whose "not specified" codes the user may include or exclude; `null`: always excluded. */
-  missingInput: 'variable' | 'conditions' | null;
+  /**
+   * Input whose "not specified" codes the user may include or exclude (in a ratio, those of every
+   * variable it uses); `null`: always excluded.
+   */
+  missingInput: 'variable' | 'conditions' | 'numerator' | null;
 }
 
 const GROUP_ROLES: VariableRole[] = ['geographic', 'category', 'ordinal', 'dichotomous'];
+
+/** The inputs that take conditions. */
+const CONDITION_INPUTS: InputName[] = ['conditions', 'numerator', 'denominator'];
 
 /** What a condition written with its values or ranges takes; its name alone, only a yes/no variable. */
 export const CONDITION_ROLES: VariableRole[] = ['dichotomous', 'category', 'ordinal', 'measure'];
@@ -68,6 +76,16 @@ const breakdowns: InputSpec = {
   multiple: { min: 0, max: MAX_BREAKDOWNS },
   maxCategories: 30,
 };
+
+/** One part of a ratio: conditions met all at once. */
+const side = (name: 'numerator' | 'denominator', label: string, help: string): InputSpec => ({
+  name,
+  label,
+  help,
+  roles: ['dichotomous'],
+  optional: false,
+  multiple: { min: 1, max: 3 },
+});
 
 export const TEMPLATES: TemplateDefinition[] = [
   {
@@ -135,6 +153,22 @@ export const TEMPLATES: TemplateDefinition[] = [
     ],
     missingInput: null,
   },
+  {
+    id: 'ratio',
+    version: 1,
+    contract: 'razon@1',
+    name: 'Razón',
+    description:
+      'Compara dos poblaciones con un cociente: cuántas unidades cumplen la condición del numerador por cada 100 que cumplen la del denominador. Trae razones con nombre, como la relación hombres-mujeres o la razón de dependencia, y permite armar cualquier otra.',
+    purpose: 'compare',
+    inputs: [
+      side('numerator', 'Numerador', 'La población que se compara. Si hay varias condiciones, se cumplen todas a la vez.'),
+      side('denominator', 'Denominador', 'La población contra la que se compara: «por cada 100 de…».'),
+      group('Calcula la razón en cada grupo, además del total.'),
+      breakdowns,
+    ],
+    missingInput: 'numerator',
+  },
 ];
 
 export function findTemplate(id: string): TemplateDefinition | null {
@@ -175,9 +209,43 @@ export interface TemplateListing {
   compatible: boolean;
   /** Why it cannot be used with this resource (`code` for the web, `message` in English). */
   reason: { code: string; message: string } | null;
-  /** `variables`: only in `conditions`. */
+  /** `variables`: only in the inputs that take conditions. */
   inputs: (InputSpec & { options: InputOption[]; variables?: ConditionVariable[] })[];
-  missing: { input: 'variable' | 'conditions'; options: MissingChoice[]; default: MissingChoice } | null;
+  missing: {
+    input: NonNullable<TemplateDefinition['missingInput']>;
+    options: MissingChoice[];
+    default: MissingChoice;
+  } | null;
+  /** Only in a ratio: those with a name this edition can compute, with their two parts. */
+  presets?: PresetListing[];
+}
+
+export interface PresetListing {
+  id: string;
+  name: string;
+  definition: string;
+  numerator: ConditionInput[];
+  denominator: ConditionInput[];
+  /** Whether it can be limited to a criterion, and the one it starts with (`null`: none). */
+  takesCriterion: boolean;
+  criterion: CriterionId | null;
+}
+
+/** The ratios with a name, written for the whole population. */
+function presetListing(metadata: VariableMetadata): PresetListing[] {
+  const criteria = availableCriteria(metadata).map((c) => c.id);
+  const whole = (conditions: ConditionInput[]) =>
+    conditions.map((c) =>
+      typeof c === 'string' || !c.etiqueta ? c : { ...c, etiqueta: c.etiqueta.replaceAll(START_AGE, '0') });
+  return availablePresets(metadata).map(({ id, name, definition, numerator, denominator, criterion }) => ({
+    id,
+    name,
+    definition,
+    numerator: whole(numerator),
+    denominator: whole(denominator),
+    takesCriterion: criterion !== null,
+    criterion: criterion !== null && criteria.includes(criterion) ? criterion : null,
+  }));
 }
 
 /**
@@ -231,7 +299,7 @@ export function listTemplates(metadata: VariableMetadata | null): TemplateListin
     const inputs = t.inputs.map((input) => ({
       ...input,
       options: metadata ? inputOptions(input, metadata) : [],
-      ...(input.name === 'conditions' ? { variables: metadata ? conditionVariables(metadata) : [] } : {}),
+      ...(CONDITION_INPUTS.includes(input.name) ? { variables: metadata ? conditionVariables(metadata) : [] } : {}),
     }));
     let reason: TemplateListing['reason'] = null;
     if (!metadata) {
@@ -264,6 +332,7 @@ export function listTemplates(metadata: VariableMetadata | null): TemplateListin
       reason,
       inputs,
       missing: t.missingInput ? { input: t.missingInput, options: ['exclude', 'include'], default: 'exclude' } : null,
+      ...(t.id === 'ratio' ? { presets: metadata ? presetListing(metadata) : [] } : {}),
     };
   });
 }

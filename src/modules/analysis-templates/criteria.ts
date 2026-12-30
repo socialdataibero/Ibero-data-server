@@ -38,6 +38,7 @@ const CRITERIA = [
 ] as const satisfies CriterionDefinition[];
 
 export type CriterionId = (typeof CRITERIA)[number]['id'];
+export const CRITERION_IDS = CRITERIA.map((c) => c.id);
 
 export interface Criterion {
   id: CriterionId;
@@ -97,8 +98,8 @@ function criterionSql(sources: VariableMetadataColumn[]): string {
   ].join(' ');
 }
 
-/** Who was asked everything: the narrowest universe or, when they cannot be compared, each one. */
-function universeOf(sources: VariableMetadataColumn[]): string | undefined {
+/** Who was asked all of `sources`: the narrowest universe or, when they cannot be compared, each one. */
+export function universeOf(sources: VariableMetadataColumn[]): string | undefined {
   const limited = sources.filter((c) => c.universe !== undefined && !/^toda/i.test(c.universe));
   const minimum = (c: VariableMetadataColumn) =>
     Math.max(...[c.universeRule, c.indicatorRule].map((rule) => rule?.min ?? -Infinity));
