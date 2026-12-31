@@ -3,7 +3,7 @@ import type { ResultRow, TemplateResult } from './template-run.js';
 
 const row = (over: Partial<ResultRow>): ResultRow => ({
   fuente: 'Censo', edicion: 2020, indicador: 'Habla lengua', criterio: null, nivel: 'entidad',
-  cve: '01', nombre: 'Aguascalientes', grupo_codigo: null, grupo: null, corte_codigo: null,
+  cve: '01', nombre: 'Aguascalientes', grupo_codigo: null, grupo: null, fila: null, corte_codigo: null,
   corte: null, desagregaciones: {}, num: 25, den: 200, den_total: null, ee: null, ee_total: null,
   ee_num: null, casos: 10, casos_total: null, casos_num: null,
   proporcion: null, promedio: null, razon: null, cv: null, li: null, ls: null, precision: 'sin error de muestreo', motivo: '',

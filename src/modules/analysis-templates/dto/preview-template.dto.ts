@@ -25,14 +25,17 @@ export class PreviewTemplateDto {
   @IsString({ message: 'variable must be a string.' })
   variable?: string;
 
-  /** Proportion: the conditions, 1 to 6. A yes/no variable, or one with its values or ranges. */
+  /**
+   * Proportion: the conditions, 1 to 6. A yes/no variable, or one with its values or ranges.
+   * Combinations: 2 to 4 yes/no variables.
+   */
   @IsOptional()
   @IsArray({ message: 'conditions must be a list.' })
   @ArrayMaxSize(6, { message: 'conditions can have at most 6 items.' })
   @IsCondition('conditions')
   conditions?: ConditionInput[];
 
-  /** Ratio: one with a name (`presets` of the listing), instead of its two parts. */
+  /** Ratio and combinations: one with a name (of the listing), instead of writing its conditions. */
   @IsOptional()
   @IsString({ message: 'preset must be a string.' })
   preset?: string | null;
@@ -56,7 +59,7 @@ export class PreviewTemplateDto {
   @MaxLength(200, { message: 'ratioName can have at most 200 characters.' })
   ratioName?: string;
 
-  /** Ratio: counts only the indigenous population of this definition; `null` or absent: everyone. */
+  /** Ratio and combinations: counts only the indigenous population of this definition; `null` or absent: everyone. */
   @IsOptional()
   @IsIn(CRITERION_IDS, { message: `criterion must be one of ${CRITERION_IDS.join(', ')}.` })
   criterion?: CriterionId | null;

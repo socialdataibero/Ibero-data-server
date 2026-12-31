@@ -1,8 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 import type { RatioQuery } from '../analysis/standard-error.js';
-import { codeSql, lit, rulesOf } from './column-sql.js';
+import { rulesOf } from './column-sql.js';
 import { conditionMetSql, emptyIsMissing, estimateBaseSql, resolveCondition, type Condition, type ConditionInput } from './conditions.js';
-import { availableCriteria, universeOf, type Criterion, type CriterionId } from './criteria.js';
+import { availableCriteria, fileCriterion, universeOf, type Criterion, type CriterionId } from './criteria.js';
 import { availablePresets, START_AGE, type RatioPreset } from './ratio-presets.js';
 import type { VariableMetadata, VariableMetadataColumn } from './template-metadata.js';
 
@@ -63,11 +63,11 @@ export function planRatio(
   const multiplier = request.multiplier ?? 100;
   const own = request.numerator !== undefined || request.denominator !== undefined;
   if (request.preset && (own || request.ratioName !== undefined)) {
-    bad('template_ratio_preset_and_parts', 'Choose a ratio with a name or write its two parts, not both.');
+    bad('template_preset_and_parts', 'Choose a ratio with a name or write its two parts, not both.');
   }
   const preset = request.preset ? availablePresets(metadata).find((p) => p.id === request.preset) : null;
   if (preset === undefined) {
-    bad('template_ratio_preset_unavailable', `This edition cannot compute the ratio "${request.preset}".`, {
+    bad('template_preset_unavailable', `This edition cannot compute the ratio "${request.preset}".`, {
       preset: request.preset,
     });
   }
@@ -136,16 +136,6 @@ function minimumAge(criterion: Criterion, metadata: VariableMetadata): number {
   return Math.max(0, ...rules.filter((r) => r.column === metadata.concepts.edad).map((r) => r.min));
 }
 
-/** The files prepared for some analyses bring `habla_y_se_considera` already computed. */
-function fileCriterion(criterion: Criterion, metadata: VariableMetadata): VariableMetadataColumn | null {
-  if (criterion.id !== 'habla_y_se_considera') return null;
-  return (
-    metadata.columns.find(
-      (c) => c.name.toLowerCase() === criterion.id && c.role === 'dichotomous' && c.positiveValue !== undefined,
-    ) ?? null
-  );
-}
-
 /**
  * Both parts use the same variables: a "not specified" answer meets neither, so leaving it out or
  * in gives the same figure. The criterion does not matter, because it holds for both parts.
@@ -172,14 +162,6 @@ export function ratioMissingSql(plan: RatioPlan): string {
   const [out, all] = [ratioSql(plan, false), ratioSql(plan, true)];
   const lost = (part: 'y' | 'x') => `((${all[part]}) AND NOT COALESCE(${out[part]}, false))`;
   return `SELECT COUNT(*) FILTER (WHERE ${lost('y')} OR ${lost('x')}) FROM data`;
-}
-
-/** The records where the file and the criterion disagree on who meets it, or `null` without that column. */
-export function fileCriterionSql({ criterion, fileCriterion: file }: RatioPlan): string | null {
-  if (!criterion || !file) return null;
-  const state = criterion.column.expression!;
-  return `SELECT COUNT(*) FILTER (WHERE ${state} IS NOT NULL
-    AND (${state} = 'si') <> COALESCE(${codeSql(file)} = ${lit(file.positiveValue!)}, false)) FROM data`;
 }
 
 const count = (n: number) => new Intl.NumberFormat('es-MX').format(n);
@@ -221,7 +203,7 @@ export function ratioTexts(
 }
 
 /** The warnings that come from what was chosen, before looking at the figures. */
-export function ratioWarnings(plan: RatioPlan, disagreements: number): { code: string; message: string }[] {
+export function ratioWarnings(plan: RatioPlan): { code: string; message: string }[] {
   const out: { code: string; message: string }[] = [];
   const { criterion, startAge, universe, columns } = plan;
   if (new Set(columns.map((c) => c.universe ?? 'toda la población')).size > 1) {
@@ -241,12 +223,6 @@ export function ratioWarnings(plan: RatioPlan, disagreements: number): { code: s
       code: 'missing_no_effect',
       message:
         'El botón de no especificados no cambia esta razón: el numerador y el denominador usan las mismas variables, y un «No especificado» no cumple ninguna de las dos condiciones.',
-    });
-  }
-  if (disagreements > 0) {
-    out.push({
-      code: 'criterion_differs_from_file',
-      message: `La columna «${plan.fileCriterion!.name}» del archivo no coincide con el criterio «${criterion!.label}» en ${count(disagreements)} ${disagreements === 1 ? 'registro' : 'registros'}. La razón usa el criterio que calcula la plataforma.`,
     });
   }
   return out;

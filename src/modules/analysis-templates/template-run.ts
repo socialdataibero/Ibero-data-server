@@ -18,7 +18,18 @@ import {
   type ConditionInput,
 } from './conditions.js';
 import {
-  fileCriterionSql,
+  ALL,
+  ANY,
+  combinationCategories,
+  combinationPopulation,
+  combinationTexts,
+  combinationWarnings,
+  DERIVED,
+  planCombination,
+  type CombinationPlan,
+} from './condition-combinations.js';
+import { fileCriterionSql } from './criteria.js';
+import {
   planRatio,
   ratioMissingSql,
   ratioPopulation,
@@ -81,6 +92,8 @@ export interface ResultRow {
   nombre: string;
   grupo_codigo: string | null;
   grupo: string | null;
+  /** Only in the combinations: one of them, or a row that sums several and is not part of the 100%. */
+  fila: 'combinación' | 'derivada' | null;
   /** Distribution category code or proportion condition id (`Condition.id`), independent of its label. */
   corte_codigo: string | null;
   corte: string | null;
@@ -163,6 +176,8 @@ export interface TemplateResult {
       criterion: string | null;
       multiplier: Multiplier;
     } | null;
+    /** Only in the combinations: their conditions, also those of a set with a name. */
+    combination: { preset: string | null; conditions: ConditionInput[]; criterion: string | null } | null;
   };
   /** Which result columns are what, so a chart can be built without reading the template. */
   dimensions: {
@@ -183,7 +198,10 @@ export interface TemplateResult {
     question: string;
     note: string;
     missing: string | null;
-    /** Only in a ratio: the population it is about, and what a figure says (`{razon}`). */
+    /**
+     * In a ratio and in the combinations: the population, and what the figures say (in a ratio,
+     * of any figure, with `{razon}` in its place).
+     */
     subtitle?: string;
     reading?: string;
   };
@@ -234,6 +252,8 @@ interface Plan {
   conditions: Condition[];
   measure: VariableMetadataColumn | null;
   ratio: RatioPlan | null;
+  /** `variable` is then the one computed from its conditions. */
+  combination: CombinationPlan | null;
   group: VariableMetadataColumn | null;
   breakdowns: VariableMetadataColumn[];
   include: boolean;
@@ -308,7 +328,7 @@ export function planTemplate(request: TemplateRequest, metadata: VariableMetadat
 
   const conditionSpec = spec('conditions');
   let conditions: Condition[] = [];
-  if (conditionSpec) {
+  if (conditionSpec && template.id !== 'combinations') {
     const resolved = (request.conditions ?? []).map((input) =>
       resolveCondition(input, conditionColumn(conditionSpec, input)));
     // The same condition twice is one, however it was written.
@@ -321,13 +341,21 @@ export function planTemplate(request: TemplateRequest, metadata: VariableMetadat
         return inputs.map((input) => conditionColumn(spec(name)!, input));
       })
     : null;
+  const combination = template.id === 'combinations'
+    ? planCombination(request, metadata, (inputs) => {
+        checkCount('conditions', inputs);
+        return inputs.map((input) =>
+          resolveInput(conditionSpec!, typeof input === 'string' ? input : input.variable, metadata)!);
+      })
+    : null;
   const variableSpec = spec('variable');
-  const variable = variableSpec ? resolveInput(variableSpec, request.variable, metadata) : null;
+  const chosen = variableSpec ? resolveInput(variableSpec, request.variable, metadata) : null;
+  const variable = combination?.column ?? chosen;
   const measureSpec = spec('measure');
   const measure = measureSpec ? resolveInput(measureSpec, request.measure, metadata) : null;
   const group = resolveInput(spec('group')!, request.group, metadata);
 
-  const main = [...conditions.map((c) => c.column), variable, measure, ...(ratio?.columns ?? [])].filter((c): c is VariableMetadataColumn => c !== null);
+  const main = [...conditions.map((c) => c.column), chosen, measure, ...(ratio?.columns ?? []), ...(combination?.columns ?? [])].filter((c): c is VariableMetadataColumn => c !== null);
   const breakdowns = resolveBreakdowns(
     request.breakdowns ?? [],
     spec('breakdowns')!.roles,
@@ -375,6 +403,7 @@ export function planTemplate(request: TemplateRequest, metadata: VariableMetadat
     conditions,
     measure,
     ratio,
+    combination,
     group,
     breakdowns,
     include,
@@ -446,6 +475,7 @@ function ratioSetsOf(plan: Plan, split: VariableMetadataColumn[]): RatioSet[] {
 
 /** The variables a plan estimates with (not the ones it is split by). */
 function estimated(plan: Plan): VariableMetadataColumn[] {
+  if (plan.combination) return plan.combination.columns;
   return [plan.variable, plan.measure, ...conditionColumns(plan), ...(plan.ratio?.columns ?? [])].filter((c) => c !== null);
 }
 
@@ -490,7 +520,30 @@ export function planQueries(plan: Plan): { sets: RatioSet[]; queries: PlannedQue
   return planned;
 }
 
+/** Compares the criterion of the analysis with that column of the file, when it brings it. */
+function disagreementQueries({ ratio, combination }: Plan): PlannedQuery[] {
+  const { criterion, fileCriterion } = ratio ?? combination!;
+  return criterion && fileCriterion
+    ? [{ sql: fileCriterionSql(criterion, fileCriterion), read: (rows) => Number(rows[0]?.[0] ?? 0) }]
+    : [];
+}
+
 function estimateQueries(plan: Plan): { sets: RatioSet[]; queries: PlannedQuery[] } {
+  if (plan.combination) {
+    const domains = plan.group ? [plan.group, ...plan.breakdowns] : plan.breakdowns;
+    const { each, any, missing } = combinationCategories(plan.combination, plan.include);
+    const queries = [each, any].map((category): PlannedQuery => ({
+      sql: distributionEstimatesSql({
+        ...plan.design,
+        keys: domains.map(groupKeySql),
+        breakdownCount: plan.breakdowns.length,
+        category,
+        missing,
+      }),
+      read: (rows) => readDistribution(plan, domains, rows),
+    }));
+    return { sets: [], queries: [...queries, ...disagreementQueries(plan)] };
+  }
   if (plan.template.id === 'distribution') {
     const v = plan.variable!;
     const domains = plan.group ? [plan.group, ...plan.breakdowns] : plan.breakdowns;
@@ -534,9 +587,10 @@ function estimateQueries(plan: Plan): { sets: RatioSet[]; queries: PlannedQuery[
     });
   }
   if (plan.ratio) {
-    for (const sql of [ratioMissingSql(plan.ratio), fileCriterionSql(plan.ratio)]) {
-      if (sql) queries.push({ sql, read: (rows) => Number(rows[0]?.[0] ?? 0) });
-    }
+    queries.push(
+      { sql: ratioMissingSql(plan.ratio), read: (rows) => Number(rows[0]?.[0] ?? 0) },
+      ...disagreementQueries(plan),
+    );
   }
   return { sets, queries };
 }
@@ -610,6 +664,27 @@ function readDistribution(plan: Plan, domains: VariableMetadataColumn[], rows: u
   };
 }
 
+/**
+ * The two rows that sum combinations, in every domain: «cumple todas» is the combination of only
+ * "yes", again; «cumple al menos una», its own reading. One nobody in the file meets is not among
+ * the figures: it is 0, with the error the others of its domain can have.
+ */
+function derivedFigures({ conditions }: CombinationPlan, each: Figure[], any: Figure[]): Figure[] {
+  const domainOf = (f: Figure) => JSON.stringify([f.groupCode, Object.values(f.desagregaciones)]);
+  const byDomain = (figures: Figure[]) => new Map(figures.map((f) => [domainOf(f), f]));
+  const only = '1'.repeat(conditions.length);
+  const found: Record<string, Map<string, Figure>> = { [ANY]: byDomain(any.filter((f) => f.category === ANY)), [ALL]: byDomain(each.filter((f) => f.category === only)) };
+  const none = ({ estimate: e }: Figure): Figure['estimate'] => ({
+    y: 0, x: e.x, cases: e.cases, se: e.se === null ? null : 0, casesY: 0, seY: e.seY === null ? null : 0,
+  });
+  return [...byDomain(each)].flatMap(([domain, figure]) =>
+    [ANY, ALL].map((category) => ({
+      ...figure,
+      category,
+      estimate: found[category].get(domain)?.estimate ?? none(figure),
+    })));
+}
+
 /** Turns the answers of `planQueries(plan)` (in the same order) into the result. */
 export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResult {
   const { metadata, group, template } = plan;
@@ -624,6 +699,11 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
     estimates.set('distribution', distribution.figures);
     missingDesign = distribution.missingDesign;
     missingCounts = [distribution.missingCount];
+  } else if (plan.combination) {
+    const [each, any] = answers as DistributionAnswer[];
+    estimates.set('distribution', [...each.figures, ...derivedFigures(plan.combination, each.figures, any.figures)]);
+    missingDesign = each.missingDesign;
+    missingCounts = [each.missingCount, ...(answers.slice(2) as number[])];
   } else {
     let i = 0;
     for (const set of ratioSets(plan)) {
@@ -655,7 +735,7 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
         ? { grupo_codigo: null, grupo: 'Todos' }
         : { grupo_codigo: groupCode, grupo: labelOf(group, groupCode) }
       : { grupo_codigo: null, grupo: null };
-  const base = { fuente: metadata.source, edicion: metadata.edition };
+  const base = { fuente: metadata.source, edicion: metadata.edition, fila: null };
   const groupOrder = (row: ResultRow) =>
     row.es_total ? 2e9 : group ? orderOf(group, geographic ? row.cve : (row.grupo_codigo ?? '')) : 0;
   // «Todos» first, then the categories in catalog order.
@@ -803,16 +883,18 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
   } else {
     const v = plan.variable!;
     indicator = `${v.label}, ${v.universe ?? 'toda la población'}`;
+    const { combination } = plan;
     const build = ({ estimate: e, groupCode, desagregaciones, category }: Figure): ResultRow => ({
       ...base,
-      indicador: indicator,
-      criterio: null,
+      indicador: combination ? v.label : indicator,
+      criterio: combination ? combinationPopulation(combination) : null,
       ...place(groupCode),
       ...groupColumns(groupCode),
+      ...(combination ? { fila: DERIVED.includes(category) ? 'derivada' : 'combinación' } : {}),
       corte_codigo: category,
       corte: labelOf(v, category),
       desagregaciones,
-      ...figures([v], groupCode, e),
+      ...figures(estimated(plan), groupCode, e),
       es_total: groupCode === null,
     });
     rows = estimates
@@ -836,7 +918,7 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
     source: { title: metadata.title, design: metadata.design, unitPlural: metadata.unitPlural },
     edition: metadata.editionInfo,
     inputs: {
-      variable: plan.variable?.name ?? null,
+      variable: plan.combination ? null : (plan.variable?.name ?? null),
       conditions: plan.conditions.map((c) => c.input),
       measure: plan.measure?.name ?? null,
       group: group?.name ?? null,
@@ -849,6 +931,11 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
         denominator: plan.ratio.denominator.conditions.map((c) => c.input),
         criterion: plan.ratio.criterion?.id ?? null,
         multiplier: plan.ratio.multiplier,
+      },
+      combination: plan.combination && {
+        preset: plan.combination.preset?.id ?? null,
+        conditions: plan.combination.conditions.map((c) => c.input),
+        criterion: plan.combination.criterion?.id ?? null,
       },
     },
     dimensions: {
@@ -863,8 +950,8 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
       series:
         template.id === 'proportion'
           ? { column: 'criterio', codeColumn: 'corte_codigo', label: 'Condición' }
-          : template.id === 'distribution'
-            ? { column: 'corte', codeColumn: 'corte_codigo', label: plan.variable!.label }
+          : plan.variable
+            ? { column: 'corte', codeColumn: 'corte_codigo', label: plan.combination ? 'Combinación' : plan.variable.label }
             : null,
       breakdowns: plan.breakdowns.map((c) => ({
         column: c.name,
@@ -877,8 +964,8 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
     },
     value: valueOf(plan),
     bases: template.id === 'proportion' ? proportionBases(plan) : null,
-    texts: texts(plan, indicator, missingCounts, meanExcluded),
-    warnings: warnings(plan, rows, missingDesign, plan.ratio ? (missingCounts[1] ?? 0) : 0),
+    texts: texts(plan, indicator, missingCounts, meanExcluded, rows),
+    warnings: warnings(plan, rows, missingDesign, plan.ratio || plan.combination ? (missingCounts[1] ?? 0) : 0),
     charts: { ...charts(plan), order: chartOrder(plan) },
     rows,
   };
@@ -942,6 +1029,7 @@ function texts(
   indicator: string,
   missingCounts: number[],
   meanExcluded: number,
+  rows: ResultRow[],
 ): TemplateResult['texts'] {
   const { metadata, group, template } = plan;
   const people = metadata.unitPlural;
@@ -952,6 +1040,13 @@ function texts(
 
   if (plan.ratio) {
     return ratioTexts(plan.ratio, plan.include, missingCounts[0] ?? 0, { byGroup, inEach, method: methodNote(plan) });
+  }
+  if (plan.combination) {
+    const whole = rows.filter((r) => r.es_total && Object.values(r.desagregaciones).every((v) => v === null));
+    const share = (code: string) => whole.find((r) => r.corte_codigo === code)?.proporcion ?? null;
+    return combinationTexts(plan.combination, plan.include, missingCounts[0] ?? 0, share, {
+      people, byGroup, inEach, method: methodNote(plan),
+    });
   }
   if (template.id === 'proportion') {
     const labels = plan.conditions.map((c) => lowerFirst(c.label));
@@ -1027,7 +1122,7 @@ function warnings(
   plan: Plan,
   rows: ResultRow[],
   missingDesign: boolean,
-  /** Records where the criterion of a ratio and that column of the file disagree. */
+  /** Records where the criterion of the analysis and that column of the file disagree. */
   disagreements: number,
 ): TemplateWarning[] {
   const out: TemplateWarning[] = [];
@@ -1061,6 +1156,15 @@ function warnings(
     });
   };
   const empty = rows.filter((r) => r.den === 0 && (template.id !== 'proportion' || (r.den_total ?? 0) > 0));
+
+  if (plan.combination) out.push(...combinationWarnings(plan.combination));
+  const checked = plan.ratio ?? plan.combination;
+  if (checked && disagreements > 0) {
+    out.push({
+      code: 'criterion_differs_from_file',
+      message: `La columna «${checked.fileCriterion!.name}» del archivo no coincide con el criterio «${checked.criterion!.label}» en ${count(disagreements)} ${disagreements === 1 ? 'registro' : 'registros'}. El análisis usa el criterio que calcula la plataforma.`,
+    });
+  }
 
   if (template.id === 'proportion') {
     const universes = new Set(plan.conditions.map((c) => c.column.universe ?? 'toda la población'));
@@ -1100,7 +1204,7 @@ function warnings(
       });
     }
     if (plan.ratio) {
-      out.push(...ratioWarnings(plan.ratio, disagreements));
+      out.push(...ratioWarnings(plan.ratio));
       if (empty.length > 0) {
         out.push({
           code: 'empty_universe',
@@ -1129,7 +1233,8 @@ function warnings(
 }
 
 /** What the bars are of (the group or, without one, the categories) keeps its order when it has one. */
-function chartOrder({ group, variable }: Plan): 'catalog' | 'value' {
+function chartOrder({ group, variable, combination }: Plan): 'catalog' | 'value' {
+  if (combination && !group) return 'catalog';
   return ['geographic', 'ordinal'].includes((group ?? variable)?.role ?? '') ? 'catalog' : 'value';
 }
 

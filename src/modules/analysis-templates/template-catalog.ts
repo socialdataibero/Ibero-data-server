@@ -1,17 +1,18 @@
 import { MAX_BREAKDOWNS, origin } from './breakdowns.js';
 import { emptyIsMissing, type ConditionInput } from './conditions.js';
 import { availableCriteria, type CriterionId } from './criteria.js';
+import { availableCombinations, yesLabel } from './condition-combinations.js';
 import { availablePresets, START_AGE } from './ratio-presets.js';
 import type { VariableMetadata, VariableMetadataColumn, VariableRole } from './template-metadata.js';
 
 /**
- * The three base templates of the proposal (section 7) and the ratio, written in code for the demo. In the full
+ * The three base templates of the proposal (section 7) plus the ratio and the combinations, written in code for the demo. In the full
  * plan they become JSON contracts checked against their schema and read by a generic orchestrator
  * (`planes-pendientes/plantillas-analisis.md`, phase 5). Names, descriptions and texts are copied
  * from the contracts of the second round (`plantillas_pt2`, ticket 8), in Spanish because they are shown as they are.
  */
 
-export const TEMPLATE_IDS = ['distribution', 'proportion', 'weighted_mean', 'ratio'] as const;
+export const TEMPLATE_IDS = ['distribution', 'proportion', 'weighted_mean', 'ratio', 'combinations'] as const;
 export type TemplateId = (typeof TEMPLATE_IDS)[number];
 
 export type InputName = 'variable' | 'conditions' | 'numerator' | 'denominator' | 'measure' | 'group' | 'breakdowns';
@@ -169,6 +170,28 @@ export const TEMPLATES: TemplateDefinition[] = [
     ],
     missingInput: 'numerator',
   },
+  {
+    id: 'combinations',
+    version: 1,
+    contract: 'combinaciones@1',
+    name: 'Combinaciones de condiciones',
+    description:
+      'Reparte la población entre todas las combinaciones de dos a cuatro condiciones de sí o no (por ejemplo, habla lengua indígena y se considera indígena: las dos, sólo una o ninguna). Agrega quién cumple al menos una y quién cumple todas.',
+    purpose: 'part_of_whole',
+    inputs: [
+      {
+        name: 'conditions',
+        label: 'Condiciones',
+        help: 'Preguntas de sí o no que se cruzan entre sí. Con dos salen cuatro combinaciones; con tres, ocho; con cuatro, dieciséis.',
+        roles: ['dichotomous'],
+        optional: false,
+        multiple: { min: 2, max: 4 },
+      },
+      group('Reparte la población dentro de cada grupo, además del total.'),
+      breakdowns,
+    ],
+    missingInput: 'conditions',
+  },
 ];
 
 export function findTemplate(id: string): TemplateDefinition | null {
@@ -185,6 +208,8 @@ export interface InputOption {
   universe: string | null;
   /** The column it is read from: the groups of a measure cannot split that same measure. */
   origin: string;
+  /** Only in a yes/no variable: the code of its "yes" and how to say it. */
+  yes?: { code: string; label: string };
 }
 
 /** A variable a condition can be written with: some of its categories or, in a measure, ranges. */
@@ -218,6 +243,17 @@ export interface TemplateListing {
   } | null;
   /** Only in a ratio: those with a name this edition can compute, with their two parts. */
   presets?: PresetListing[];
+  /** Only in the combinations: the sets of conditions with a name this edition can compute. */
+  combinations?: CombinationListing[];
+}
+
+export interface CombinationListing {
+  id: string;
+  name: string;
+  definition: string;
+  conditions: ConditionInput[];
+  /** The population it is about; it takes no other. */
+  criterion: CriterionId | null;
 }
 
 export interface PresetListing {
@@ -272,6 +308,9 @@ export function inputOptions(input: InputSpec, metadata: VariableMetadata): Inpu
       hasMissingCodes: hasMissing(c),
       universe: c.universe ?? null,
       origin: origin(c),
+      ...(c.role === 'dichotomous' && c.positiveValue !== undefined
+        ? { yes: { code: c.positiveValue, label: yesLabel(c) } }
+        : {}),
     }));
 }
 
@@ -293,13 +332,20 @@ function conditionVariables(metadata: VariableMetadata): ConditionVariable[] {
     .filter((c) => c.role === 'measure' || c.categories.length > 0);
 }
 
+function combinationListing(metadata: VariableMetadata): CombinationListing[] {
+  return availableCombinations(metadata).map(({ id, name, definition, conditions, criterion }) => ({
+    id, name, definition, conditions, criterion,
+  }));
+}
+
 /** Every template, with what it needs and whether this resource has it (section 2.3, step 1). */
 export function listTemplates(metadata: VariableMetadata | null): TemplateListing[] {
   return TEMPLATES.map((t) => {
     const inputs = t.inputs.map((input) => ({
       ...input,
       options: metadata ? inputOptions(input, metadata) : [],
-      ...(CONDITION_INPUTS.includes(input.name) ? { variables: metadata ? conditionVariables(metadata) : [] } : {}),
+      // A combination takes only the "yes" of yes/no variables, which are in `options`.
+      ...(CONDITION_INPUTS.includes(input.name) && t.id !== 'combinations' ? { variables: metadata ? conditionVariables(metadata) : [] } : {}),
     }));
     let reason: TemplateListing['reason'] = null;
     if (!metadata) {
@@ -314,7 +360,7 @@ export function listTemplates(metadata: VariableMetadata | null): TemplateListin
         message: 'This source is a sample and has no expansion factor declared.',
       };
     } else {
-      const lacking = inputs.find((i) => !i.optional && i.options.length === 0 && !i.variables?.length);
+      const lacking = inputs.find((i) => !i.optional && i.options.length < (i.multiple?.min ?? 1) && !i.variables?.length);
       if (lacking) {
         reason = {
           code: 'template_input_unavailable',
@@ -333,6 +379,7 @@ export function listTemplates(metadata: VariableMetadata | null): TemplateListin
       inputs,
       missing: t.missingInput ? { input: t.missingInput, options: ['exclude', 'include'], default: 'exclude' } : null,
       ...(t.id === 'ratio' ? { presets: metadata ? presetListing(metadata) : [] } : {}),
+      ...(t.id === 'combinations' ? { combinations: metadata ? combinationListing(metadata) : [] } : {}),
     };
   });
 }

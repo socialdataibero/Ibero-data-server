@@ -80,8 +80,8 @@ describe('what a ratio does not take', () => {
   it.each<[string, Partial<TemplateRequest>]>([
     ['template_input_count', {}],
     ['template_input_count', { numerator: own.numerator }],
-    ['template_ratio_preset_and_parts', { preset: 'monolinguismo', ...own }],
-    ['template_ratio_preset_unavailable', { preset: 'otra' }],
+    ['template_preset_and_parts', { preset: 'monolinguismo', ...own }],
+    ['template_preset_unavailable', { preset: 'otra' }],
     ['template_criterion_not_allowed', { preset: 'monolinguismo', criterion: 'lengua' }],
     ['template_variable_in_two_roles', { ...own, breakdowns: ['habla_lengua_indigena'], criterion: 'lengua' }],
     ['template_variable_in_two_roles', { preset: 'relacion_hombres_mujeres', group: 'sexo' }],

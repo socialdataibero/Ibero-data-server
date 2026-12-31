@@ -109,3 +109,20 @@ export function universeOf(sources: VariableMetadataColumn[]): string | undefine
   const texts = [...new Set((kept.length > 0 ? kept : sources).flatMap((c) => c.universe ?? []))];
   return texts.join(' y ') || undefined;
 }
+
+/** The files prepared for some analyses bring `habla_y_se_considera` already computed. */
+export function fileCriterion(criterion: Criterion, metadata: VariableMetadata): VariableMetadataColumn | null {
+  if (criterion.id !== 'habla_y_se_considera') return null;
+  return (
+    metadata.columns.find(
+      (c) => c.name.toLowerCase() === criterion.id && c.role === 'dichotomous' && c.positiveValue !== undefined,
+    ) ?? null
+  );
+}
+
+/** How many records the file and the criterion disagree on. */
+export function fileCriterionSql(criterion: Criterion, file: VariableMetadataColumn): string {
+  const state = criterion.column.expression!;
+  return `SELECT COUNT(*) FILTER (WHERE ${state} IS NOT NULL
+    AND (${state} = 'si') <> COALESCE(${codeSql(file)} = ${lit(file.positiveValue!)}, false)) FROM data`;
+}

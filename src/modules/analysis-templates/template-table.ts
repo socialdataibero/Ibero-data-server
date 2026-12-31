@@ -7,7 +7,7 @@ export interface TemplateTable {
   types: Record<string, ParquetColumnType>;
 }
 
-const TEXT_COLUMNS = ['fuente', 'indicador', 'criterio', 'nivel', 'cve', 'nombre', 'grupo_codigo', 'grupo', 'corte_codigo', 'corte'] as const;
+const TEXT_COLUMNS = ['fuente', 'indicador', 'criterio', 'nivel', 'cve', 'nombre', 'grupo_codigo', 'grupo', 'fila', 'corte_codigo', 'corte'] as const;
 const NUMBER_COLUMNS = [
   'num', 'den', 'den_total', 'ee', 'ee_total', 'ee_num',
   'cv', 'li', 'ls', 'cv_total', 'li_total', 'ls_total', 'cv_num', 'li_num', 'ls_num',

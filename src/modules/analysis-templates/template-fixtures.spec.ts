@@ -172,6 +172,23 @@ describe('second-round fixtures', () => {
     }
   });
 
+  // The three sets of conditions of the case: its 240 rows, every column.
+  it.each([
+    ['excluir', 'exclude', 104],
+    ['incluir', 'include', 136],
+  ] as const)('combinations, missing answers: %s', async (scenario, missing, size) => {
+    const expected = expectedRows('combinaciones/combinaciones_esperado.csv', (r) => r.escenario === scenario);
+    expect(expected).toHaveLength(size);
+    for (const preset of ['lengua_autoadscripcion', 'indigena_afro', 'hablantes_autoadscripcion_afro']) {
+      const rows = await run('combinaciones', { templateId: 'combinations', preset, group: 'ENT', missing });
+      const wanted = expected.filter((r) => r.combinaciones === rows[0].indicador);
+      expectSame(rows, wanted.map((r) => ({ ...r, corte_codigo: r.combinacion_codigo })));
+      const names = (list: [string, string, string][]) => [...new Set(list.map((r) => r.join('|')))].sort();
+      expect(names(rows.map((r) => [r.fila!, r.corte_codigo!, r.corte!])))
+        .toEqual(names(wanted.map((r) => [r.fila, r.combinacion_codigo, r.combinacion])));
+    }
+  });
+
   it('weighted mean of EDAD: every column of the expected file', async () => {
     const rows = await run('promedio_ponderado_v2', { templateId: 'weighted_mean', measure: 'EDAD', group: 'ENT' });
     expectSame(rows, expectedRows('promedio_ponderado_v2/promedio_ponderado_v2_esperado.csv'));
@@ -195,7 +212,6 @@ describe('second-round fixtures', () => {
   describe('pending', () => {
     it.todo('ticket 8: primeros_n_v2');
     it.todo('ticket 10: embudo');
-    it.todo('ticket 11: combinaciones');
     it.todo('ticket 12: brecha');
     it.todo('ticket 13: cuantiles');
     it.todo('tickets 6, 18 and 19: por_edicion, with the age of each edition and the changes');
