@@ -2,20 +2,21 @@ import { MAX_BREAKDOWNS, origin } from './breakdowns.js';
 import { emptyIsMissing, type ConditionInput } from './conditions.js';
 import { availableCriteria, type CriterionId } from './criteria.js';
 import { availableCombinations, yesLabel } from './condition-combinations.js';
-import { availablePresets, START_AGE } from './ratio-presets.js';
+import { availableGaps, gapPresetColumns, type GapPreset } from './gap.js';
+import { answers, availablePresets, START_AGE } from './ratio-presets.js';
 import type { VariableMetadata, VariableMetadataColumn, VariableRole } from './template-metadata.js';
 
 /**
- * The three base templates of the proposal (section 7) plus the ratio and the combinations, written in code for the demo. In the full
+ * The three base templates of the proposal (section 7) plus the ratio, the combinations and the gap, written in code for the demo. In the full
  * plan they become JSON contracts checked against their schema and read by a generic orchestrator
  * (`planes-pendientes/plantillas-analisis.md`, phase 5). Names, descriptions and texts are copied
  * from the contracts of the second round (`plantillas_pt2`, ticket 8), in Spanish because they are shown as they are.
  */
 
-export const TEMPLATE_IDS = ['distribution', 'proportion', 'weighted_mean', 'ratio', 'combinations'] as const;
+export const TEMPLATE_IDS = ['distribution', 'proportion', 'weighted_mean', 'ratio', 'combinations', 'gap'] as const;
 export type TemplateId = (typeof TEMPLATE_IDS)[number];
 
-export type InputName = 'variable' | 'conditions' | 'numerator' | 'denominator' | 'measure' | 'group' | 'breakdowns';
+export type InputName = 'variable' | 'conditions' | 'numerator' | 'denominator' | 'measure' | 'compare' | 'group' | 'breakdowns';
 export type MissingChoice = 'exclude' | 'include';
 /** What to do with a figure of low precision: show it with a mark, or leave its cell empty. */
 export type LowPrecisionChoice = 'mark' | 'omit';
@@ -192,6 +193,42 @@ export const TEMPLATES: TemplateDefinition[] = [
     ],
     missingInput: 'conditions',
   },
+  {
+    id: 'gap',
+    version: 1,
+    contract: 'brecha@1',
+    name: 'Brecha',
+    description:
+      'La diferencia entre dos grupos en una proporción (en puntos porcentuales) o en un promedio (en unidades de la medida), y cuántas veces es una cifra la otra, con el error de la diferencia. Por ejemplo, el analfabetismo de quienes hablan lengua indígena frente a quienes no la hablan.',
+    purpose: 'compare',
+    inputs: [
+      {
+        name: 'conditions',
+        label: 'Condición',
+        help: 'Qué proporción se compara: quienes cumplen una condición, armada con los valores o el rango de una variable.',
+        roles: ['dichotomous'],
+        optional: false,
+        multiple: { min: 1, max: 1 },
+      },
+      {
+        name: 'measure',
+        label: 'Medida',
+        help: 'Qué promedio se compara. Una cantidad, como la edad. Nunca un código.',
+        roles: ['measure'],
+        optional: true,
+      },
+      {
+        name: 'compare',
+        label: 'Comparar',
+        help: 'La variable de donde salen los dos grupos.',
+        roles: ['dichotomous', 'category', 'ordinal'],
+        optional: true,
+      },
+      group('Calcula la brecha en cada grupo, además del total.'),
+      breakdowns,
+    ],
+    missingInput: 'conditions',
+  },
 ];
 
 export function findTemplate(id: string): TemplateDefinition | null {
@@ -234,7 +271,7 @@ export interface TemplateListing {
   compatible: boolean;
   /** Why it cannot be used with this resource (`code` for the web, `message` in English). */
   reason: { code: string; message: string } | null;
-  /** `variables`: only in the inputs that take conditions. */
+  /** `variables`: only in the inputs that take conditions, and in the two groups of a gap. */
   inputs: (InputSpec & { options: InputOption[]; variables?: ConditionVariable[] })[];
   missing: {
     input: NonNullable<TemplateDefinition['missingInput']>;
@@ -245,6 +282,14 @@ export interface TemplateListing {
   presets?: PresetListing[];
   /** Only in the combinations: the sets of conditions with a name this edition can compute. */
   combinations?: CombinationListing[];
+  /** Only in a gap: those with a name this edition can compute. */
+  gaps?: GapListing[];
+}
+
+export interface GapListing
+  extends Pick<GapPreset, 'id' | 'name' | 'definition' | 'mode' | 'conditions' | 'measure' | 'compare' | 'criterion'> {
+  /** Every variable of the file it uses: none can also split the result. */
+  columns: string[];
 }
 
 export interface CombinationListing {
@@ -316,19 +361,29 @@ export function inputOptions(input: InputSpec, metadata: VariableMetadata): Inpu
 
 const hasMissing = (c: VariableMetadataColumn) => (c.missingCodes?.length ?? 0) > 0;
 
+/** The variables two groups can come from: those with two valid answers or more, groups of a measure too. */
+function comparedVariables(input: InputSpec, metadata: VariableMetadata): ConditionVariable[] {
+  return metadata.columns
+    .filter((c) => input.roles.includes(c.role))
+    .map((c) => describe(c, answers(c)))
+    .filter((c) => c.categories.length > 1);
+}
+
+const describe = (c: VariableMetadataColumn, categories: ConditionVariable['categories']): ConditionVariable => ({
+  column: c.name,
+  label: c.label,
+  role: c.role,
+  universe: c.universe ?? null,
+  unit: c.unit ?? null,
+  hasMissingCodes: hasMissing(c) || emptyIsMissing(c),
+  categories,
+});
+
 /** The variables of the file a condition can be written with. Groups of a measure go as ranges of it. */
 function conditionVariables(metadata: VariableMetadata): ConditionVariable[] {
   return metadata.columns
     .filter((c) => CONDITION_ROLES.includes(c.role) && c.cutFrom === undefined)
-    .map((c) => ({
-      column: c.name,
-      label: c.label,
-      role: c.role,
-      universe: c.universe ?? null,
-      unit: c.unit ?? null,
-      hasMissingCodes: hasMissing(c) || emptyIsMissing(c),
-      categories: c.role === 'measure' ? [] : (c.categories ?? []).filter((k) => !c.missingCodes?.includes(k.code)),
-    }))
+    .map((c) => describe(c, c.role === 'measure' ? [] : (c.categories ?? []).filter((k) => !c.missingCodes?.includes(k.code))))
     .filter((c) => c.role === 'measure' || c.categories.length > 0);
 }
 
@@ -336,6 +391,13 @@ function combinationListing(metadata: VariableMetadata): CombinationListing[] {
   return availableCombinations(metadata).map(({ id, name, definition, conditions, criterion }) => ({
     id, name, definition, conditions, criterion,
   }));
+}
+
+function gapListing(metadata: VariableMetadata): GapListing[] {
+  return availableGaps(metadata).map((preset) => {
+    const { id, name, definition, mode, conditions, measure, compare, criterion } = preset;
+    return { id, name, definition, mode, conditions, measure, compare, criterion, columns: gapPresetColumns(preset, metadata) };
+  });
 }
 
 /** Every template, with what it needs and whether this resource has it (section 2.3, step 1). */
@@ -346,6 +408,7 @@ export function listTemplates(metadata: VariableMetadata | null): TemplateListin
       options: metadata ? inputOptions(input, metadata) : [],
       // A combination takes only the "yes" of yes/no variables, which are in `options`.
       ...(CONDITION_INPUTS.includes(input.name) && t.id !== 'combinations' ? { variables: metadata ? conditionVariables(metadata) : [] } : {}),
+      ...(input.name === 'compare' ? { variables: metadata ? comparedVariables(input, metadata) : [] } : {}),
     }));
     let reason: TemplateListing['reason'] = null;
     if (!metadata) {
@@ -379,6 +442,7 @@ export function listTemplates(metadata: VariableMetadata | null): TemplateListin
       inputs,
       missing: t.missingInput ? { input: t.missingInput, options: ['exclude', 'include'], default: 'exclude' } : null,
       ...(t.id === 'ratio' ? { presets: metadata ? presetListing(metadata) : [] } : {}),
+      ...(t.id === 'gap' ? { gaps: metadata ? gapListing(metadata) : [] } : {}),
       ...(t.id === 'combinations' ? { combinations: metadata ? combinationListing(metadata) : [] } : {}),
     };
   });

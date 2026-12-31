@@ -1,6 +1,7 @@
 import { ArrayMaxSize, IsArray, IsIn, IsOptional, IsString, IsUUID, MaxLength, ValidateBy, ValidateIf } from 'class-validator';
 import { isConditionInput, type ConditionInput } from '../conditions.js';
 import { CRITERION_IDS, type CriterionId } from '../criteria.js';
+import { GAP_MODES, isGapComparison, type GapComparison, type GapMode } from '../gap.js';
 import { MULTIPLIERS, type Multiplier } from '../ratio.js';
 
 const IsCondition = (field: string) =>
@@ -27,7 +28,7 @@ export class PreviewTemplateDto {
 
   /**
    * Proportion: the conditions, 1 to 6. A yes/no variable, or one with its values or ranges.
-   * Combinations: 2 to 4 yes/no variables.
+   * Combinations: 2 to 4 yes/no variables. Gap: one, or `measure`.
    */
   @IsOptional()
   @IsArray({ message: 'conditions must be a list.' })
@@ -35,7 +36,7 @@ export class PreviewTemplateDto {
   @IsCondition('conditions')
   conditions?: ConditionInput[];
 
-  /** Ratio and combinations: one with a name (of the listing), instead of writing its conditions. */
+  /** Ratio, combinations and gap: one with a name (of the listing), instead of writing its conditions. */
   @IsOptional()
   @IsString({ message: 'preset must be a string.' })
   preset?: string | null;
@@ -59,7 +60,7 @@ export class PreviewTemplateDto {
   @MaxLength(200, { message: 'ratioName can have at most 200 characters.' })
   ratioName?: string;
 
-  /** Ratio and combinations: counts only the indigenous population of this definition; `null` or absent: everyone. */
+  /** Ratio, combinations and gap: counts only the indigenous population of this definition; `null` or absent: everyone. */
   @IsOptional()
   @IsIn(CRITERION_IDS, { message: `criterion must be one of ${CRITERION_IDS.join(', ')}.` })
   criterion?: CriterionId | null;
@@ -69,7 +70,20 @@ export class PreviewTemplateDto {
   @IsIn(MULTIPLIERS, { message: `multiplier must be one of ${MULTIPLIERS.join(', ')}.` })
   multiplier?: Multiplier;
 
-  /** Weighted mean: the measure. */
+  /** Gap: two groups between themselves (the default), or each category of `group` against the total. */
+  @IsOptional()
+  @IsIn(GAP_MODES, { message: `mode must be one of ${GAP_MODES.join(', ')}.` })
+  mode?: GapMode;
+
+  /** Gap in `pair`: the categories `a` and `b` of `variable`, or who meets a `criterion` and who does not. */
+  @IsOptional()
+  @ValidateBy(
+    { name: 'isGapComparison', validator: { validate: isGapComparison } },
+    { message: `compare must be { variable, a, b } or { criterion } with one of ${CRITERION_IDS.join(', ')}.` },
+  )
+  compare?: GapComparison;
+
+  /** Weighted mean and gap: the measure. */
   @IsOptional()
   @IsString({ message: 'measure must be a string.' })
   measure?: string;

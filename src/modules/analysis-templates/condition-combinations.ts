@@ -261,7 +261,8 @@ export function combinationCategories({ column, conditions }: CombinationPlan, i
   };
 }
 
-const POPULATION: Record<CriterionId, string> = {
+/** How a figure says that it is only about the people who meet a criterion. */
+export const POPULATION: Record<CriterionId, string> = {
   lengua: 'entre hablantes de lengua indígena',
   autoadscripcion: 'entre quienes se consideran indígenas',
   habla_y_se_considera: 'entre quienes hablan lengua indígena y se consideran indígenas',

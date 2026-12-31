@@ -129,3 +129,82 @@ export function finalStep(input: FinalStepInput): FinalStep {
     motivo,
   };
 }
+
+export interface DifferenceInput {
+  /** The two figures as they are shown: `null` when one is empty. */
+  a: number | null;
+  b: number | null;
+  se: number | null;
+  /** Standard error of ln(a / b). */
+  seLog: number | null;
+  noDesign: NoDesign | null;
+  noInformation: boolean;
+  /** One of the two was left empty for its low precision; together with the other they would give it back. */
+  omitted: boolean;
+}
+
+/** `''`: there is nothing to say of the difference. */
+export type DifferenceState =
+  | ''
+  | 'omitida'
+  | Extract<Precision, 'no definida' | 'sin dato' | 'sin información' | 'sin error de muestreo' | 'diseño no declarado'>;
+
+export interface DifferenceStep {
+  diferencia: number | null;
+  ee_diferencia: number | null;
+  li_diferencia: number | null;
+  ls_diferencia: number | null;
+  /** The 90% interval includes 0: one group cannot be said to be over the other. */
+  cabe_en_margen: boolean | null;
+  cociente: number | null;
+  ee_log_cociente: number | null;
+  li_cociente: number | null;
+  ls_cociente: number | null;
+  estado: DifferenceState;
+  motivo: string;
+}
+
+/**
+ * The last step of a difference between two figures and of their quotient. It has no level of
+ * precision: the coefficient of variation of a difference close to 0 is huge with a small error.
+ */
+export function differenceStep(input: DifferenceInput): DifferenceStep {
+  const { a, b } = input;
+  const clean = (se: number | null) => (se !== null && se < SE_TOLERANCE ? 0 : se);
+  const [se, seLog] = [clean(input.se), clean(input.seLog)];
+  const empty = (estado: DifferenceState, motivo: string): DifferenceStep => ({
+    diferencia: null, ee_diferencia: null, li_diferencia: null, ls_diferencia: null, cabe_en_margen: null,
+    cociente: null, ee_log_cociente: null, li_cociente: null, ls_cociente: null, estado, motivo,
+  });
+  if (input.noInformation) return empty('sin información', 'municipio sin muestra suficiente');
+  if (input.omitted) return empty('omitida', 'alguna de las dos cifras tiene precisión baja');
+  if (a === null || b === null) return empty('sin dato', 'alguno de los dos grupos no tiene registros');
+
+  const diferencia = a - b;
+  const [li, ls] = se === null ? [null, null] : [diferencia - Z_90 * se, diferencia + Z_90 * se];
+  const cociente = b === 0 ? null : a / b;
+  // Its interval is symmetric in the scale of the logarithm.
+  const measured = cociente !== null && a > 0 && b > 0 && seLog !== null;
+  const limit = (sign: 1 | -1) => (measured ? Math.exp(Math.log(cociente) + sign * Z_90 * seLog) : null);
+  const [estado, motivo] = ((): [DifferenceState, string] => {
+    if (se === null) {
+      return input.noDesign ? ['diseño no declarado', NO_DESIGN[input.noDesign]] : ['sin error de muestreo', ''];
+    }
+    return se === 0
+      ? ['no definida', 'error estándar de la diferencia igual a 0: todas las UPM con registros de los dos grupos dan la misma diferencia']
+      : ['', ''];
+  })();
+  return {
+    diferencia,
+    ee_diferencia: se,
+    li_diferencia: li,
+    ls_diferencia: ls,
+    cabe_en_margen: se ? li! <= 0 && ls! >= 0 : null,
+    cociente,
+    ee_log_cociente: measured ? seLog : null,
+    li_cociente: limit(-1),
+    ls_cociente: limit(1),
+    estado,
+    motivo,
+  };
+}

@@ -8,7 +8,7 @@ const row = (over: Partial<ResultRow>): ResultRow => ({
   ee_num: null, casos: 10, casos_total: null, casos_num: null,
   proporcion: null, promedio: null, razon: null, cv: null, li: null, ls: null, precision: 'sin error de muestreo', motivo: '',
   proporcion_total: null, cv_total: null, li_total: null, ls_total: null, precision_total: null, motivo_total: null,
-  cv_num: null, li_num: null, ls_num: null, precision_num: null, motivo_num: null, es_total: true, ...over,
+  cv_num: null, li_num: null, ls_num: null, precision_num: null, motivo_num: null, brecha: null, es_total: true, ...over,
 });
 
 const result = (kind: 'proportion' | 'mean' | 'ratio', rows: ResultRow[], breakdowns: TemplateResult['dimensions']['breakdowns'] = []) =>

@@ -34,15 +34,15 @@ interface Definition extends Omit<RatioPreset, 'numerator' | 'denominator' | 'pa
   bounded?: true;
 }
 
-const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
+export const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
 
-function conceptColumn(metadata: VariableMetadata, concept: keyof VariableMetadata['concepts']) {
+export function conceptColumn(metadata: VariableMetadata, concept: keyof VariableMetadata['concepts']) {
   const name = metadata.concepts[concept];
   return name === undefined ? null : columnOf(metadata, name);
 }
 
 /** The valid answers of a variable of codes. */
-const answers = (column: VariableMetadataColumn) =>
+export const answers = (column: VariableMetadataColumn) =>
   (column.categories ?? []).filter((c) => c.code !== '' && !column.missingCodes?.includes(c.code));
 
 /**
@@ -55,8 +55,8 @@ const sex = (labels: string[], etiqueta: string): Conditions => (metadata) => {
   const found = answers(column).filter((c) => labels.includes(plain(c.label)));
   return found.length === 1 ? [{ variable: column.name, valores: [found[0].code], etiqueta }] : null;
 };
-const men = sex(['hombre', 'hombres', 'masculino'], 'hombres');
-const women = sex(['mujer', 'mujeres', 'femenino'], 'mujeres');
+export const men = sex(['hombre', 'hombres', 'masculino'], 'hombres');
+export const women = sex(['mujer', 'mujeres', 'femenino'], 'mujeres');
 
 const age = (rangos: ConditionRange[], etiqueta: string): Conditions => (metadata) => {
   const column = conceptColumn(metadata, 'edad');

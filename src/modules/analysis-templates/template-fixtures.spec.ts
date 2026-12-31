@@ -189,6 +189,58 @@ describe('second-round fixtures', () => {
     }
   });
 
+  // The four runs of the case: its 101 rows, every column.
+  it.each([
+    ['excluir', 'exclude', 59],
+    ['incluir', 'include', 42],
+  ] as const)('gaps, missing answers: %s', async (scenario, missing, size) => {
+    const expected = expectedRows('brecha/brecha_esperado.csv', (r) => r.escenario === scenario);
+    expect(expected).toHaveLength(size);
+    const runs: Record<string, Partial<TemplateRequest>> = {
+      analfabetismo_lengua: { preset: 'analfabetismo_lengua', breakdowns: ['SEXO'] },
+      analfabetismo_hablantes_sexo: { preset: 'analfabetismo_hablantes_sexo' },
+      hablantes_entidad: { preset: 'hablantes_entidad', breakdowns: ['SEXO'] },
+      ...(missing === 'exclude'
+        ? { edad_promedio_lengua: { measure: 'EDAD', compare: { variable: 'HLI', a: '1', b: '3' }, breakdowns: ['SEXO'] } }
+        : {}),
+    };
+    const SIDE = ['num', 'den', 'ee', 'casos', 'cifra', 'cv', 'precision', 'motivo'] as const;
+    const DIFFERENCE = [
+      'diferencia', 'ee_diferencia', 'li_diferencia', 'ls_diferencia', 'cabe_en_margen',
+      'cociente', 'ee_log_cociente', 'li_cociente', 'ls_cociente', 'estado', 'motivo',
+    ] as const;
+    const sex: Record<string, string> = { 1: 'Hombre', 3: 'Mujer' };
+    const flat = (r: ResultRow) => {
+      const g = r.brecha!;
+      return {
+        compara_a: g.a.nombre,
+        compara_b: g.b.nombre,
+        ...Object.fromEntries((['a', 'b'] as const).flatMap((s) => SIDE.map((c) => [`${c}_${s}`, g[s][c]]))),
+        ...Object.fromEntries(DIFFERENCE.map((c) => [c, g[c]])),
+      };
+    };
+    let compared = 0;
+    for (const [id, request] of Object.entries(runs)) {
+      const rows = await run('brecha', { templateId: 'gap', group: 'ENT', missing, ...request });
+      const wanted = new Map(expected.filter((r) => r.brecha === id).map((r) => [`${r.cve}|${r.sexo}`, r]));
+      const actual = rows.map((r) => [`${r.es_total ? '00' : r.cve}|${sex[r.desagregaciones.SEXO ?? ''] ?? 'Todos'}`, flat(r)] as const);
+      expect(actual.map(([k]) => k).sort()).toEqual([...wanted.keys()].sort());
+      for (const [k, cells] of actual) {
+        const e = wanted.get(k)!;
+        for (const [c, value] of Object.entries(cells)) {
+          if (typeof value === 'number' && e[c] !== '') {
+            // The contract allows 1e-6, relative over 1.
+            expect(Math.abs(value - Number(e[c])), `${id} ${k} ${c}`).toBeLessThanOrEqual(1.000001e-6 * Math.max(1, Math.abs(value)));
+          } else {
+            expect([id, k, c, value === null ? '' : String(value)]).toEqual([id, k, c, e[c]]);
+          }
+        }
+      }
+      compared += rows.length;
+    }
+    expect(compared).toBe(size);
+  });
+
   it('weighted mean of EDAD: every column of the expected file', async () => {
     const rows = await run('promedio_ponderado_v2', { templateId: 'weighted_mean', measure: 'EDAD', group: 'ENT' });
     expectSame(rows, expectedRows('promedio_ponderado_v2/promedio_ponderado_v2_esperado.csv'));
@@ -212,7 +264,6 @@ describe('second-round fixtures', () => {
   describe('pending', () => {
     it.todo('ticket 8: primeros_n_v2');
     it.todo('ticket 10: embudo');
-    it.todo('ticket 12: brecha');
     it.todo('ticket 13: cuantiles');
     it.todo('tickets 6, 18 and 19: por_edicion, with the age of each edition and the changes');
   });

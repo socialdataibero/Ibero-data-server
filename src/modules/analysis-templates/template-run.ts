@@ -41,7 +41,27 @@ import {
   type RatioRequest,
 } from './ratio.js';
 import { distributionEstimatesSql } from './distribution-estimates.js';
-import { finalStep, omitLowPrecision, type FinalStepInput, type NoDesign, type Precision } from './final-step.js';
+import { gapEstimatesSql, readGapEstimates, type GapEstimate, type GapQuery } from './gap-estimates.js';
+import {
+  gapMissingSql,
+  gapPopulation,
+  gapSql,
+  gapTexts,
+  planGap,
+  type GapComparison,
+  type GapMode,
+  type GapPlan,
+  type GapRequest,
+} from './gap.js';
+import {
+  differenceStep,
+  finalStep,
+  omitLowPrecision,
+  type DifferenceStep,
+  type FinalStepInput,
+  type NoDesign,
+  type Precision,
+} from './final-step.js';
 import {
   columnOf,
   columnWithRole,
@@ -67,7 +87,7 @@ import {
  * template with recipes generated from JSON contracts; the shape of the answer stays.
  */
 
-export interface TemplateRequest extends RatioRequest {
+export interface TemplateRequest extends RatioRequest, Pick<GapRequest, 'mode' | 'compare'> {
   templateId: string;
   variable?: string;
   conditions?: ConditionInput[];
@@ -79,6 +99,28 @@ export interface TemplateRequest extends RatioRequest {
   lowPrecision?: LowPrecisionChoice;
   /** The edition of the analysis, when the resource has several (`template_edition_required`). */
   edition?: string | null;
+}
+
+/** The figure of one of the two groups of a gap, a share from 0 to 1 or a mean. */
+export interface GapFigure {
+  nombre: string;
+  /** `null` in a figure «sin información» or omitted. */
+  num: number | null;
+  den: number | null;
+  ee: number | null;
+  casos: number;
+  cifra: number | null;
+  cv: number | null;
+  li: number | null;
+  ls: number | null;
+  precision: Precision;
+  motivo: string;
+}
+
+/** A row of a gap: its two figures, their difference (A − B) and their quotient (A ÷ B). */
+export interface GapRow extends DifferenceStep {
+  a: GapFigure;
+  b: GapFigure;
 }
 
 /** One row of the result table. Column names are those of the proposal (section 3.6). */
@@ -110,8 +152,8 @@ export interface ResultRow {
   ee_total: number | null;
   /** Standard error of `num`, in the units counted; `null` in a mean. */
   ee_num: number | null;
-  /** Records of the sample behind `den`: how much data the figure rests on. */
-  casos: number;
+  /** Records of the sample behind `den`: how much data the figure rests on; `null` in a gap. */
+  casos: number | null;
   /** Those behind `den_total`. */
   casos_total: number | null;
   /** Those behind `num`; `null` in a mean, where they are `casos`. */
@@ -127,8 +169,8 @@ export interface ResultRow {
   cv: number | null;
   li: number | null;
   ls: number | null;
-  precision: Precision;
-  motivo: string;
+  precision: Precision | null;
+  motivo: string | null;
   /** The same over the whole population (`den_total`), only in a proportion. */
   proporcion_total: number | null;
   cv_total: number | null;
@@ -142,6 +184,8 @@ export interface ResultRow {
   ls_num: number | null;
   precision_num: Precision | null;
   motivo_num: string | null;
+  /** Only in a gap, where every figure is here and the columns above are `null`. */
+  brecha: GapRow | null;
   /** The row of the whole file ("Todo el país"; here, the place in `metadata.total`). */
   es_total: boolean;
 }
@@ -178,6 +222,15 @@ export interface TemplateResult {
     } | null;
     /** Only in the combinations: their conditions, also those of a set with a name. */
     combination: { preset: string | null; conditions: ConditionInput[]; criterion: string | null } | null;
+    /** Only in a gap: its parts, also those of one with a name. */
+    gap: {
+      preset: string | null;
+      conditions: ConditionInput[];
+      measure: string | null;
+      mode: GapMode;
+      compare: GapComparison | null;
+      criterion: string | null;
+    } | null;
   };
   /** Which result columns are what, so a chart can be built without reading the template. */
   dimensions: {
@@ -186,7 +239,9 @@ export interface TemplateResult {
     breakdowns: { column: string; label: string; categories: { code: string; label: string }[] }[];
   };
   value: {
-    kind: 'proportion' | 'mean' | 'ratio';
+    /** `gap`: a difference, in points of a proportion or in the unit of a mean (`of`). */
+    kind: 'proportion' | 'mean' | 'ratio' | 'gap';
+    of?: 'proportion' | 'mean';
     label: string;
     unit: string | null;
     /** A figure to compare with, in the scale of the figures: as many men as women. */
@@ -254,6 +309,7 @@ interface Plan {
   ratio: RatioPlan | null;
   /** `variable` is then the one computed from its conditions. */
   combination: CombinationPlan | null;
+  gap: GapPlan | null;
   group: VariableMetadataColumn | null;
   breakdowns: VariableMetadataColumn[];
   include: boolean;
@@ -328,7 +384,7 @@ export function planTemplate(request: TemplateRequest, metadata: VariableMetadat
 
   const conditionSpec = spec('conditions');
   let conditions: Condition[] = [];
-  if (conditionSpec && template.id !== 'combinations') {
+  if (conditionSpec && !['combinations', 'gap'].includes(template.id)) {
     const resolved = (request.conditions ?? []).map((input) =>
       resolveCondition(input, conditionColumn(conditionSpec, input)));
     // The same condition twice is one, however it was written.
@@ -348,14 +404,24 @@ export function planTemplate(request: TemplateRequest, metadata: VariableMetadat
           resolveInput(conditionSpec!, typeof input === 'string' ? input : input.variable, metadata)!);
       })
     : null;
+  const gap = template.id === 'gap'
+    ? planGap(request, metadata, {
+        condition: (inputs) => {
+          checkCount('conditions', inputs);
+          return { input: inputs[0], column: conditionColumn(conditionSpec!, inputs[0]) };
+        },
+        measure: (name) => resolveInput(spec('measure')!, name, metadata)!,
+        compare: (name) => resolveInput(spec('compare')!, name, metadata)!,
+      })
+    : null;
   const variableSpec = spec('variable');
   const chosen = variableSpec ? resolveInput(variableSpec, request.variable, metadata) : null;
   const variable = combination?.column ?? chosen;
   const measureSpec = spec('measure');
-  const measure = measureSpec ? resolveInput(measureSpec, request.measure, metadata) : null;
-  const group = resolveInput(spec('group')!, request.group, metadata);
+  const measure = measureSpec && !gap ? resolveInput(measureSpec, request.measure, metadata) : null;
+  const group = resolveInput({ ...spec('group')!, optional: gap?.mode !== 'reference' }, request.group, metadata);
 
-  const main = [...conditions.map((c) => c.column), chosen, measure, ...(ratio?.columns ?? []), ...(combination?.columns ?? [])].filter((c): c is VariableMetadataColumn => c !== null);
+  const main = [...conditions.map((c) => c.column), chosen, measure, ...(ratio?.columns ?? []), ...(combination?.columns ?? []), ...(gap?.columns ?? [])].filter((c): c is VariableMetadataColumn => c !== null);
   const breakdowns = resolveBreakdowns(
     request.breakdowns ?? [],
     spec('breakdowns')!.roles,
@@ -404,6 +470,7 @@ export function planTemplate(request: TemplateRequest, metadata: VariableMetadat
     measure,
     ratio,
     combination,
+    gap,
     group,
     breakdowns,
     include,
@@ -475,7 +542,8 @@ function ratioSetsOf(plan: Plan, split: VariableMetadataColumn[]): RatioSet[] {
 
 /** The variables a plan estimates with (not the ones it is split by). */
 function estimated(plan: Plan): VariableMetadataColumn[] {
-  if (plan.combination) return plan.combination.columns;
+  const parts = plan.combination ?? plan.gap;
+  if (parts) return parts.columns;
   return [plan.variable, plan.measure, ...conditionColumns(plan), ...(plan.ratio?.columns ?? [])].filter((c) => c !== null);
 }
 
@@ -520,15 +588,47 @@ export function planQueries(plan: Plan): { sets: RatioSet[]; queries: PlannedQue
   return planned;
 }
 
+const checkedCriterion = ({ ratio, combination, gap }: Plan) => ratio ?? combination ?? gap?.checked ?? { criterion: null, fileCriterion: null };
+
 /** Compares the criterion of the analysis with that column of the file, when it brings it. */
-function disagreementQueries({ ratio, combination }: Plan): PlannedQuery[] {
-  const { criterion, fileCriterion } = ratio ?? combination!;
+function disagreementQueries(plan: Plan): PlannedQuery[] {
+  const { criterion, fileCriterion } = checkedCriterion(plan);
   return criterion && fileCriterion
     ? [{ sql: fileCriterionSql(criterion, fileCriterion), read: (rows) => Number(rows[0]?.[0] ?? 0) }]
     : [];
 }
 
+/** One query per combination of breakdowns, with the breakdowns it leaves out as «Todos» (`null`). */
+function gapQueries(plan: Plan, gap: GapPlan): PlannedQuery[] {
+  const sql = gapSql(gap, plan.group, plan.include);
+  const groups = plan.group ? [plan.group] : [];
+  return combinations(plan.breakdowns).map((split) => {
+    const query: GapQuery = { ...plan.design, ...sql, keys: [...groups, ...split].map(groupKeySql), grouped: plan.group !== null };
+    return {
+      sql: gapEstimatesSql(query),
+      read: (rows) =>
+        readGapEstimates(query, rows).map((estimate) => ({
+          ...estimate,
+          keys: [
+            ...estimate.keys.slice(0, groups.length),
+            ...plan.breakdowns.map((c) => (split.includes(c) ? estimate.keys[groups.length + split.indexOf(c)] : null)),
+          ],
+        })),
+    };
+  });
+}
+
 function estimateQueries(plan: Plan): { sets: RatioSet[]; queries: PlannedQuery[] } {
+  if (plan.gap) {
+    return {
+      sets: [],
+      queries: [
+        { sql: gapMissingSql(plan.gap, plan.group), read: (rows) => (rows[0] ?? [0, 0]).map(Number) },
+        ...disagreementQueries(plan),
+        ...gapQueries(plan, plan.gap),
+      ],
+    };
+  }
   if (plan.combination) {
     const domains = plan.group ? [plan.group, ...plan.breakdowns] : plan.breakdowns;
     const { each, any, missing } = combinationCategories(plan.combination, plan.include);
@@ -694,7 +794,20 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
   const estimates = new Map<string, Figure[]>();
   let missingDesign = false;
   let missingCounts: number[];
-  if (template.id === 'distribution') {
+  let gaps: GapEstimate[] = [];
+  if (plan.gap) {
+    // Against the total, the «No especificado» of the group that are left out are not a category.
+    const left = plan.gap.mode === 'reference' && !plan.include ? (group?.missingCodes ?? []) : [];
+    const first = answers.length - combinations(plan.breakdowns).length;
+    gaps = (answers.slice(first) as GapEstimate[][]).flat().filter((g) => !left.includes(g.keys[0] ?? ''));
+    missingDesign = gaps.some((g) => g.missingDesign);
+    if (plan.breakdowns.length > 0) checkCellCount(gaps.length);
+    plan.breakdowns.forEach((c, i) => {
+      const codes = new Set(gaps.map((g) => g.keys[(group ? 1 : 0) + i]));
+      checkBreakdownCategories(c, [...codes].filter((code) => code).length);
+    });
+    missingCounts = [...(answers[0] as number[]), ...(answers.slice(1, first) as number[])];
+  } else if (template.id === 'distribution') {
     const distribution = answers[0] as DistributionAnswer;
     estimates.set('distribution', distribution.figures);
     missingDesign = distribution.missingDesign;
@@ -735,7 +848,7 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
         ? { grupo_codigo: null, grupo: 'Todos' }
         : { grupo_codigo: groupCode, grupo: labelOf(group, groupCode) }
       : { grupo_codigo: null, grupo: null };
-  const base = { fuente: metadata.source, edicion: metadata.edition, fila: null };
+  const base = { fuente: metadata.source, edicion: metadata.edition, fila: null, brecha: null };
   const groupOrder = (row: ResultRow) =>
     row.es_total ? 2e9 : group ? orderOf(group, geographic ? row.cve : (row.grupo_codigo ?? '')) : 0;
   // «Todos» first, then the categories in catalog order.
@@ -863,6 +976,51 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
       es_total: groupCode === null,
     });
     rows = means.map(build).sort(byRow);
+  } else if (plan.gap) {
+    const { gap } = plan;
+    indicator = gap.indicator;
+    const criterio = gapPopulation(gap);
+    const reference = gap.mode === 'reference';
+    const kind = gap.measure ? 'mean' : 'proportion';
+    const total = geographic ? metadata.total.label : 'Total';
+    rows = gaps
+      .map((g): ResultRow => {
+        const groupCode = group ? g.keys[0] : null;
+        const unknown = groupCode !== null && gap.columns.some((c) => noInformation.get(groupCode)?.has(c.name));
+        const side = (label: string, e: GapEstimate['a']) => {
+          const step = finalStep({ kind, num: e.y, den: e.x, se: e.se, cases: e.cases, noDesign, noInformation: unknown });
+          const shown = plan.lowPrecision === 'omit' ? omitLowPrecision(step) : step;
+          const omitted = shown.value === null && shown.precision === 'baja';
+          const { value, se, ...rest } = shown;
+          return {
+            nombre: label, num: unknown || omitted ? null : e.y, den: unknown ? null : e.x,
+            ee: se, casos: e.cases, cifra: value, ...rest,
+          };
+        };
+        const a = side(reference ? labelOf(group!, groupCode!) : gap.a!.label, g.a);
+        const b = side(reference ? total : gap.b!.label, g.b);
+        const omitted = [a, b].some((s) => s.cifra === null && s.precision === 'baja');
+        return {
+          ...base,
+          ...NO_FIGURES,
+          indicador: indicator,
+          criterio,
+          ...place(groupCode),
+          ...groupColumns(groupCode),
+          corte_codigo: null,
+          corte: null,
+          desagregaciones: Object.fromEntries(plan.breakdowns.map((c, i) => [c.name, g.keys[(group ? 1 : 0) + i]])),
+          brecha: {
+            a,
+            b,
+            ...differenceStep({
+              a: a.cifra, b: b.cifra, se: g.seDifference, seLog: g.seLogRatio, noDesign, noInformation: unknown, omitted,
+            }),
+          },
+          es_total: groupCode === null,
+        };
+      })
+      .sort(byRow);
   } else if (plan.ratio) {
     const { ratio } = plan;
     indicator = ratio.name;
@@ -937,6 +1095,14 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
         conditions: plan.combination.conditions.map((c) => c.input),
         criterion: plan.combination.criterion?.id ?? null,
       },
+      gap: plan.gap && {
+        preset: plan.gap.preset?.id ?? null,
+        conditions: plan.gap.condition ? [plan.gap.condition.input] : [],
+        measure: plan.gap.measure?.name ?? null,
+        mode: plan.gap.mode,
+        compare: plan.gap.compare,
+        criterion: plan.gap.criterion?.id ?? null,
+      },
     },
     dimensions: {
       group: group
@@ -965,18 +1131,32 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
     value: valueOf(plan),
     bases: template.id === 'proportion' ? proportionBases(plan) : null,
     texts: texts(plan, indicator, missingCounts, meanExcluded, rows),
-    warnings: warnings(plan, rows, missingDesign, plan.ratio || plan.combination ? (missingCounts[1] ?? 0) : 0),
+    warnings: warnings(plan, rows, missingDesign, plan.gap ? (missingCounts[2] ?? 0) : plan.ratio || plan.combination ? (missingCounts[1] ?? 0) : 0),
     charts: { ...charts(plan), order: chartOrder(plan) },
     rows,
   };
 }
 
-function figureKind(plan: Plan): TemplateResult['value']['kind'] {
+/** The columns of a row with one figure, in a row of a gap. */
+const NO_FIGURES = {
+  num: null, den: null, den_total: null, ee: null, ee_total: null, ee_num: null,
+  casos: null, casos_total: null, casos_num: null, proporcion: null, promedio: null, razon: null,
+  cv: null, li: null, ls: null, precision: null, motivo: null,
+  proporcion_total: null, cv_total: null, li_total: null, ls_total: null, precision_total: null, motivo_total: null,
+  cv_num: null, li_num: null, ls_num: null, precision_num: null, motivo_num: null,
+} satisfies Partial<ResultRow>;
+
+function figureKind(plan: Plan): 'proportion' | 'mean' | 'ratio' {
   return plan.ratio ? 'ratio' : plan.template.id === 'weighted_mean' ? 'mean' : 'proportion';
 }
 
 function valueOf(plan: Plan): TemplateResult['value'] {
-  const { ratio, measure } = plan;
+  const { ratio, measure, gap } = plan;
+  if (gap) {
+    return gap.measure
+      ? { kind: 'gap', of: 'mean', label: 'Diferencia', unit: gap.measure.unit ?? null }
+      : { kind: 'gap', of: 'proportion', label: 'Diferencia', unit: 'puntos' };
+  }
   if (ratio) {
     const { multiplier, denominator } = ratio;
     return {
@@ -1046,6 +1226,20 @@ function texts(
     const share = (code: string) => whole.find((r) => r.corte_codigo === code)?.proporcion ?? null;
     return combinationTexts(plan.combination, plan.include, missingCounts[0] ?? 0, share, {
       people, byGroup, inEach, method: methodNote(plan),
+    });
+  }
+  if (plan.gap) {
+    const whole = rows.find((r) => r.es_total && Object.values(r.desagregaciones).every((v) => v === null))?.brecha;
+    return gapTexts(plan.gap, plan.include, [missingCounts[0], missingCounts[1]], whole
+      ? { a: whole.a.cifra, b: whole.b.cifra, difference: whole.diferencia, withinMargin: whole.cabe_en_margen }
+      : null, {
+      byGroup,
+      inEach,
+      group: group?.label ?? null,
+      crossed: crossed ? `, según ${crossed}` : '',
+      total: group?.role === 'geographic' ? metadata.total.label : 'el total',
+      method: methodNote(plan),
+      sample,
     });
   }
   if (template.id === 'proportion') {
@@ -1158,15 +1352,18 @@ function warnings(
   const empty = rows.filter((r) => r.den === 0 && (template.id !== 'proportion' || (r.den_total ?? 0) > 0));
 
   if (plan.combination) out.push(...combinationWarnings(plan.combination));
-  const checked = plan.ratio ?? plan.combination;
-  if (checked && disagreements > 0) {
+  const checked = checkedCriterion(plan);
+  if (disagreements > 0) {
     out.push({
       code: 'criterion_differs_from_file',
       message: `La columna «${checked.fileCriterion!.name}» del archivo no coincide con el criterio «${checked.criterion!.label}» en ${count(disagreements)} ${disagreements === 1 ? 'registro' : 'registros'}. El análisis usa el criterio que calcula la plataforma.`,
     });
   }
 
-  if (template.id === 'proportion') {
+  if (plan.gap) {
+    out.push(...gapWarnings(plan, rows));
+    lowPrecision((r) => (r.brecha!.a.precision === 'baja' ? 'baja' : r.brecha!.b.precision));
+  } else if (template.id === 'proportion') {
     const universes = new Set(plan.conditions.map((c) => c.column.universe ?? 'toda la población'));
     if (universes.size > 1) {
       out.push({
@@ -1232,6 +1429,31 @@ function warnings(
   return out;
 }
 
+/** What the figures of a gap can hide: the contract says each with the number of rows. */
+function gapWarnings(plan: Plan, rows: ResultRow[]): TemplateWarning[] {
+  const out: TemplateWarning[] = [];
+  const said = (n: number) => (n === 1 ? 'En 1 fila' : `En ${count(n)} filas`);
+  const within = rows.filter((r) => r.brecha!.cabe_en_margen).length;
+  if (within > 0) {
+    out.push({
+      code: 'gap_within_margin',
+      message: `${said(within)} la diferencia cabe en el margen de error de la muestra: con estos datos no se puede afirmar que un grupo esté por encima del otro. Van en gris.`,
+    });
+  }
+  const zero = rows.filter((r) => r.brecha!.b.cifra === 0 && r.brecha!.diferencia !== null);
+  if (zero.length > 0) {
+    out.push({
+      code: 'gap_without_quotient',
+      message: `${said(zero.length)} la cifra de «${plan.gap!.mode === 'reference' ? zero[0].brecha!.b.nombre : plan.gap!.b!.label}» es 0: la diferencia se calcula, pero no cuántas veces es una la otra.`,
+    });
+  }
+  const empty = rows.filter((r) => r.brecha!.estado === 'sin dato');
+  if (empty.length > 0) {
+    out.push({ code: 'empty_universe', message: `En ${domainNames(plan, empty)} alguno de los dos grupos no tiene registros: no hay brecha.` });
+  }
+  return out;
+}
+
 /** What the bars are of (the group or, without one, the categories) keeps its order when it has one. */
 function chartOrder({ group, variable, combination }: Plan): 'catalog' | 'value' {
   if (combination && !group) return 'catalog';
@@ -1240,6 +1462,11 @@ function chartOrder({ group, variable, combination }: Plan): 'catalog' | 'value'
 
 function charts(plan: Plan): Omit<TemplateResult['charts'], 'order'> {
   const grouped = plan.group !== null;
+  if (plan.gap) {
+    return grouped
+      ? { recommended: 'barras_horizontales', compatible: ['barras_horizontales', 'tabla'] }
+      : { recommended: 'numero_destacado', compatible: ['numero_destacado', 'tabla'] };
+  }
   if (plan.template.id === 'proportion') {
     return grouped
       ? { recommended: 'barras_horizontales', compatible: ['barras_horizontales', 'lollipop', 'tabla'] }
