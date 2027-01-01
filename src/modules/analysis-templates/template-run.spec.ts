@@ -434,7 +434,7 @@ describe('weighted mean over the Census 2000 sample', () => {
     expect(result.texts.missing).toBe(
       'Se excluyen 190 registros con «No especificado» en edad. El promedio se calcula sólo con quienes tienen dato.',
     );
-    expect(result.charts.recommended).toBe('lollipop');
+    expect(result.charts.recommended).toEqual(['lollipop']);
   });
 });
 
@@ -620,8 +620,18 @@ describe('what the page starts with', () => {
     [{ templateId: 'proportion', conditions: ['HLENGUA'], group: 'SEXO' }, 'value'],
     [{ templateId: 'distribution', variable: 'ESCOLARIDAD' }, 'catalog'],
     [{ templateId: 'distribution', variable: 'SEXO' }, 'value'],
+    [{ templateId: 'proportion', conditions: ['HLENGUA'], breakdowns: ['ESCOLARIDAD'] }, 'catalog'],
   ])('bars of %o start in order: %s', async (request, order) => {
     expect((await run(request)).charts.order).toBe(order);
+  });
+
+  it('the breakdown two charts compare side by side: its two valid categories, in catalog order', async () => {
+    const base: TemplateRequest = { templateId: 'proportion', conditions: ['HLENGUA'], group: 'CVE_MUN' };
+    const { charts } = await run({ ...base, breakdowns: ['ESCOLARIDAD', 'SEXO'] });
+    expect(charts.pair?.column).toBe('SEXO');
+    expect(charts.pair?.codes).toEqual(metadata.columns.find((c) => c.name === 'SEXO')!.categories!.map((c) => c.code).slice(0, 2));
+    expect(charts.views.mancuernas).toEqual(['own', 'total', 'both']);
+    expect((await run({ ...base, breakdowns: ['ESCOLARIDAD'] })).charts.pair).toBeNull();
   });
 
   it('a condition can be written with every variable of answers or numbers, without its missing codes', () => {

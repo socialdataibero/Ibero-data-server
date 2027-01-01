@@ -62,6 +62,8 @@ export interface VariableMetadataColumn {
   expression?: string;
   /** Groups of a measure: the column they are cut from. */
   cutFrom?: string;
+  /** Those groups are of five years each. */
+  fiveYearGroups?: true;
   /** Geographic: its level as the result's `nivel` column writes it, e.g. "municipio". */
   geoLevel?: string;
 }

@@ -7,6 +7,11 @@ import type { VariableMetadataColumn } from './template-metadata.js';
 const OUTSIDE = '_out';
 const lit = (value: string) => `'${value.replace(/'/g, "''")}'`;
 
+/** Groups of five years ("10 a 14 años"), the last one open or not: those of a population pyramid. */
+const fiveByFive = (cuts: AgeCut[]) =>
+  cuts.length > 1 &&
+  cuts.every((c, i) => (c.to === null ? i === cuts.length - 1 : Number(c.to) - Number(c.from) === 4));
+
 /**
  * A measure cut into the groups declared in the harmonizer ("0 a 14 años"), as one more ordinal
  * variable read from an SQL expression: the file does not change. An empty cell stays empty.
@@ -31,6 +36,7 @@ export function cutColumn(
     role: 'ordinal',
     label: `${measure.label} (grupos)`,
     cutFrom: measure.name,
+    ...(fiveByFive(cuts) ? { fiveYearGroups: true } : {}),
     expression: `(CASE WHEN ${omitted} THEN NULL ${whens.join(' ')} ELSE ${lit(OUTSIDE)} END)`,
     categories: [
       ...cuts.map((c, i) => ({ code: String(i), label: c.label })),

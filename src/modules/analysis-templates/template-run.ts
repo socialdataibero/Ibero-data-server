@@ -26,9 +26,11 @@ import {
   combinationWarnings,
   DERIVED,
   planCombination,
+  shortLabel,
   type CombinationPlan,
 } from './condition-combinations.js';
 import { fileCriterionSql } from './criteria.js';
+import { chartsFor, type ChartOffer } from './template-charts.js';
 import {
   planRatio,
   ratioMissingSql,
@@ -235,7 +237,13 @@ export interface TemplateResult {
   /** Which result columns are what, so a chart can be built without reading the template. */
   dimensions: {
     group: { column: 'nombre' | 'grupo'; codeColumn: 'cve' | 'grupo_codigo'; label: string; role: string } | null;
-    series: { column: 'criterio' | 'corte'; codeColumn: 'criterio' | 'corte_codigo'; label: string } | null;
+    /** `conditions`: only in the combinations, one per digit of `corte_codigo` ("101"). */
+    series: {
+      column: 'criterio' | 'corte';
+      codeColumn: 'criterio' | 'corte_codigo';
+      label: string;
+      conditions?: string[];
+    } | null;
     breakdowns: { column: string; label: string; categories: { code: string; label: string }[] }[];
   };
   value: {
@@ -261,8 +269,11 @@ export interface TemplateResult {
     reading?: string;
   };
   warnings: TemplateWarning[];
-  /** `order`: how the bars start, as in the catalog or from the largest figure. */
-  charts: { recommended: string; compatible: string[]; order: 'catalog' | 'value' };
+  /**
+   * `pair`: the breakdown with two categories that some charts compare side by side. `order`: how
+   * the rows start, as in the catalog or from the largest figure.
+   */
+  charts: ChartOffer & { pair: { column: string; codes: string[] } | null; order: 'catalog' | 'value' };
   rows: ResultRow[];
 }
 
@@ -1117,7 +1128,12 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
         template.id === 'proportion'
           ? { column: 'criterio', codeColumn: 'corte_codigo', label: 'Condición' }
           : plan.variable
-            ? { column: 'corte', codeColumn: 'corte_codigo', label: plan.combination ? 'Combinación' : plan.variable.label }
+            ? {
+                column: 'corte',
+                codeColumn: 'corte_codigo',
+                label: plan.combination ? 'Combinación' : plan.variable.label,
+                ...(plan.combination ? { conditions: plan.combination.conditions.map((c) => upperFirst(shortLabel(c))) } : {}),
+              }
             : null,
       breakdowns: plan.breakdowns.map((c) => ({
         column: c.name,
@@ -1132,7 +1148,7 @@ export function assembleResult(plan: Plan, allAnswers: unknown[]): TemplateResul
     bases: template.id === 'proportion' ? proportionBases(plan) : null,
     texts: texts(plan, indicator, missingCounts, meanExcluded, rows),
     warnings: warnings(plan, rows, missingDesign, plan.gap ? (missingCounts[2] ?? 0) : plan.ratio || plan.combination ? (missingCounts[1] ?? 0) : 0),
-    charts: { ...charts(plan), order: chartOrder(plan) },
+    charts: charts(plan, rows),
     rows,
   };
 }
@@ -1455,38 +1471,38 @@ function gapWarnings(plan: Plan, rows: ResultRow[]): TemplateWarning[] {
 }
 
 /** What the bars are of (the group or, without one, the categories) keeps its order when it has one. */
-function chartOrder({ group, variable, combination }: Plan): 'catalog' | 'value' {
+function chartOrder({ group, variable, combination, breakdowns }: Plan): 'catalog' | 'value' {
   if (combination && !group) return 'catalog';
-  return ['geographic', 'ordinal'].includes((group ?? variable)?.role ?? '') ? 'catalog' : 'value';
+  return ['geographic', 'ordinal'].includes((group ?? variable ?? breakdowns[0])?.role ?? '') ? 'catalog' : 'value';
 }
 
-function charts(plan: Plan): Omit<TemplateResult['charts'], 'order'> {
-  const grouped = plan.group !== null;
-  if (plan.gap) {
-    return grouped
-      ? { recommended: 'barras_horizontales', compatible: ['barras_horizontales', 'tabla'] }
-      : { recommended: 'numero_destacado', compatible: ['numero_destacado', 'tabla'] };
-  }
-  if (plan.template.id === 'proportion') {
-    return grouped
-      ? { recommended: 'barras_horizontales', compatible: ['barras_horizontales', 'lollipop', 'tabla'] }
-      : plan.conditions.length === 1
-        ? { recommended: 'numero_destacado', compatible: ['numero_destacado', 'barras_horizontales', 'tabla'] }
-        : { recommended: 'barras_horizontales', compatible: ['barras_horizontales', 'tabla'] };
-  }
-  if (plan.ratio) {
-    return grouped
-      ? { recommended: 'barras_horizontales', compatible: ['barras_horizontales', 'lollipop', 'tabla'] }
-      : { recommended: 'numero_destacado', compatible: ['numero_destacado', 'tabla'] };
-  }
-  if (plan.template.id === 'weighted_mean') {
-    return grouped
-      ? { recommended: 'lollipop', compatible: ['lollipop', 'barras_horizontales', 'tabla'] }
-      : { recommended: 'numero_destacado', compatible: ['numero_destacado', 'tabla'] };
-  }
-  return grouped
-    ? { recommended: 'barras_apiladas_100', compatible: ['barras_apiladas_100', 'barras_horizontales', 'tabla'] }
-    : { recommended: 'barras_horizontales', compatible: ['barras_horizontales', 'tabla'] };
+/** What `template-charts.ts` needs to know of a result to say which charts it has. */
+function charts(plan: Plan, rows: ResultRow[]): TemplateResult['charts'] {
+  const categories = plan.breakdowns.map((c) => ({
+    column: c.name,
+    codes: [...new Set(rows.map((r) => r.desagregaciones[c.name]))]
+      .filter((code) => code !== null)
+      .sort((a, b) => orderOf(c, a) - orderOf(c, b)),
+    missing: ['', ...(c.missingCodes ?? [])],
+  }));
+  // «No especificado» and «No aplica» are not one of the two sides.
+  const pair = categories
+    .map(({ column, codes, missing }) => ({ column, codes: codes.filter((code) => !missing.includes(code)) }))
+    .find(({ codes }) => codes.length === 2);
+  const offer = chartsFor(plan.template.id, {
+    groups: plan.group ? new Set(rows.filter((r) => !r.es_total).map((r) => r.grupo_codigo ?? r.cve)).size : null,
+    breakdowns: categories.map(({ codes }) => codes.length),
+    series: plan.combination
+      ? plan.combination.conditions.length
+      : plan.variable
+        ? new Set(rows.map((r) => r.corte_codigo)).size
+        : plan.conditions.length,
+    pair: pair !== undefined,
+    intervals: rows.some((r) => (r.brecha ? r.brecha.li_diferencia : r.li) !== null),
+    fiveYearAges: plan.variable?.fiveYearGroups === true,
+    twoGroups: plan.gap?.mode === 'pair',
+  });
+  return { ...offer, pair: pair ?? null, order: chartOrder(plan) };
 }
 
 /** Runs a template: plan, queries (through `run`), result. */

@@ -604,7 +604,13 @@ The answer:
   "bases": [{ "id": "own", "label": "Universo propio", "note": "…", "description": "…" }],
   "texts": { "title": "Habla lengua indígena por municipio", "question": "…", "note": "…", "missing": "Se excluyen del total 266 registros…" },
   "warnings": [{ "code": "low_precision", "base": "own", "message": "…" }],
-  "charts": { "recommended": "barras_horizontales", "compatible": ["barras_horizontales", "lollipop", "tabla"], "order": "catalog" },
+  "charts": {
+    "recommended": ["barras_horizontales"],
+    "compatible": ["tabla", "barras_horizontales", "puntos_intervalo", "mancuernas"],
+    "views": { "puntos_intervalo": ["own", "total"], "mancuernas": ["both"] },
+    "pair": null,
+    "order": "catalog"
+  },
   "rows": [{
     "fuente": "Censo 2000", "edicion": 2000, "indicador": "Habla lengua indígena",
     "criterio": "Habla lengua indígena, población de 5 años y más",
@@ -621,7 +627,14 @@ The answer:
 - A `geographic` group goes in `nivel`, `cve` and `nombre`; any other group in `grupo_codigo` and `grupo` (`Todos` in the total row), with its empty cells as `notApplicableLabel`. The categories of a distribution and the combinations go in `corte_codigo` and `corte`.
 - `texts`, `bases` and the `message` of `warnings` are Spanish content copied from the contracts, already filled in. A warning with `base` is only true of that base of a proportion. Warning codes: `census_source`, `precision_not_available`, `different_universes`, `missing_no_effect`, `empty_universe`, `extreme_proportions`, `common_universe`, `children_start_age`, `criterion_differs_from_file` and `precision_undefined` (these four are of the ratio; the first and the third, also of the combinations), `low_precision` (some figure has `precision` `baja`) or, with `omit`, `low_precision_omitted` and `low_precision_counts_omitted` (how many figures and counts were left empty). Of the gap: `gap_within_margin` (how many differences include 0), `gap_without_quotient` (how many have a B of 0) and `empty_universe` (a group without records). `empty_universe` names the groups, up to three.
 - `template.version` and `contract` follow the contracts of the second round (`proporcion@3`, `distribucion@2`, `promedio_ponderado@2`, `razon@1`, `combinaciones@1`, `brecha@1`; before 2026-12-29, the first three were version 1). A saved analysis keeps the version it was made with.
-- `charts.order` is how the bars start: `catalog` when what they are of (the group or, without one, the variable) is `geographic` or `ordinal`, or is a combination, and otherwise `value`, from the largest.
+- `charts` says which charts the result can be drawn with (`template-charts.ts`, the rules of the `graficas` list of each contract). `compatible` has all of them, always with `tabla`; `recommended`, from one to three of those, the first to start with. Of the charts of the contracts, the map and those of phase 4 are not here yet.
+  - Most charts have a limit of rows (places, groups or categories of a breakdown). Past it, `barras_horizontales`, `lollipop` and `barras_apiladas_100` are still in `compatible` but not recommended; the others are left out. `puntos_intervalo` takes 30 rows and `mancuernas` 30 (40 in a gap), so the 32 states only have `mancuernas` in a gap.
+  - `puntos_intervalo` and `diferencia_margen` need an interval, so a census or a sample without its design does not have them.
+  - `piramide`: an age cut into five-year groups, without a group and with one breakdown of two categories. `combinaciones`: three or more conditions and no group.
+  - `views` has only the charts that cannot show every base of a proportion, with the ones they can (`own`, `total`, `both`).
+  - `pair` is the breakdown `{ column, codes }` whose two categories `mancuernas` and `piramide` put side by side, as the sex; `null` without one.
+  - In combinations, `dimensions.series.conditions` has the short name of each condition, in the order of the digits of `corte_codigo`.
+- `charts.order` is how the rows start: `catalog` when what they are of (the group or, without one, the variable or the first breakdown) is `geographic` or `ordinal`, or is a combination, and otherwise `value`, from the largest.
 - Errors: `404 template_not_found`, `400 template_no_metadata`, `template_edition_required`, `template_edition_unknown`, `template_input_required`, `template_input_count`, `template_input_unknown`, `template_input_role_mismatch`, `template_condition_kind`, `template_condition_value_unknown`, `template_condition_not_yes`, `template_condition_or_measure`, `template_compare_categories`, `template_too_many_categories`, `template_variable_in_two_roles`, `template_factor_required`, plus `404 resource_not_found` and `404 resource_file_missing`.
 
 ## Public catalog

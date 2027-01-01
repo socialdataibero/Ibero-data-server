@@ -143,7 +143,8 @@ const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** Leaves names in capitals as they are. */
 const lowerFirst = (s: string) => (/^.[A-ZÁÉÍÓÚÑ0-9_]/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
 const joined = (parts: string[]) => parts.join(', ').replace(/, (?=[^,]*$)/, ' y ');
-const shortLabel = (c: Condition) =>
+/** What a condition is called in the name of a combination. */
+export const shortLabel = (c: Condition) =>
   lowerFirst(typeof c.input === 'object' && c.input.etiqueta?.trim() ? c.input.etiqueta.trim() : yesLabel(c.column));
 
 /** How a yes/no variable is said when its "yes" is met; one called only "Sí" says nothing by itself. */
