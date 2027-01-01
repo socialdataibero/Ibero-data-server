@@ -340,7 +340,7 @@ function resolveInput(
   }
   const column = columnOf(metadata, name);
   if (!column) {
-    bad('template_input_unknown', `"${name}" is not a variable described in this resource's metadata.`, {
+    bad('template_input_unknown', `"${name}" is not a variable this resource describes for the edition.`, {
       input: spec.name,
       variable: name,
     });

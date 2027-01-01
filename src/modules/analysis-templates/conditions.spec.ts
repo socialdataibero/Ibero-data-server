@@ -25,7 +25,7 @@ const metadataWith = (changes: Partial<VariableMetadataColumn> = {}): VariableMe
   title: 'T', source: 'T', edition: 2020, design: 'census', unit: 'person', unitPlural: 'personas',
   total: { level: 'país', code: '00', label: 'Todo el país' },
   columns: [{ ...age, ...changes }, ...columns.slice(1)],
-  fileColumns: ['AGE', 'YES', 'LEVEL'],
+  notInEdition: [], fileColumns: ['AGE', 'YES', 'LEVEL'],
   concepts: {},
   editionInfo: { id: 'e', name: null, year: 2020 }, editions: [], certainty: null, rowFilter: null,
 });

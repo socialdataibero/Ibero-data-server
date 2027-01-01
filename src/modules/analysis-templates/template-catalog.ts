@@ -272,7 +272,12 @@ export interface TemplateListing {
   /** Why it cannot be used with this resource (`code` for the web, `message` in English). */
   reason: { code: string; message: string } | null;
   /** `variables`: only in the inputs that take conditions, and in the two groups of a gap. */
-  inputs: (InputSpec & { options: InputOption[]; variables?: ConditionVariable[] })[];
+  inputs: (InputSpec & {
+    options: InputOption[];
+    /** What it would offer if the edition had it: variables only other editions have. */
+    notInEdition: Pick<InputOption, 'column' | 'label'>[];
+    variables?: ConditionVariable[];
+  })[];
   missing: {
     input: NonNullable<TemplateDefinition['missingInput']>;
     options: MissingChoice[];
@@ -406,6 +411,9 @@ export function listTemplates(metadata: VariableMetadata | null): TemplateListin
     const inputs = t.inputs.map((input) => ({
       ...input,
       options: metadata ? inputOptions(input, metadata) : [],
+      notInEdition: metadata
+        ? inputOptions(input, { ...metadata, columns: metadata.notInEdition }).map(({ column, label }) => ({ column, label }))
+        : [],
       // A combination takes only the "yes" of yes/no variables, which are in `options`.
       ...(CONDITION_INPUTS.includes(input.name) && t.id !== 'combinations' ? { variables: metadata ? conditionVariables(metadata) : [] } : {}),
       ...(input.name === 'compare' ? { variables: metadata ? comparedVariables(input, metadata) : [] } : {}),

@@ -88,6 +88,8 @@ export interface VariableMetadata {
   /** The place the edition covers, for the total row: level, code and name. */
   total: { level: string; code: string; label: string };
   columns: VariableMetadataColumn[];
+  /** Those of other editions that this one does not have (`editions[].absentColumns`). */
+  notInEdition: VariableMetadataColumn[];
   /** Every column of the file, described or not (a universe rule may point to any of them). */
   fileColumns: string[];
   /** The column (one of `columns`) that has each concept in this edition; see `conceptColumns`. */
@@ -280,6 +282,7 @@ export function templateMetadata(
   if (!design || !unit) return null;
 
   const columns: VariableMetadataColumn[] = [];
+  const notInEdition: VariableMetadataColumn[] = [];
   const stratum = edition.stratum !== undefined ? edition.stratum : metadata.columns.find((c) => c.role === 'stratum')?.name;
   const psu = edition.psu !== undefined ? edition.psu : metadata.columns.find((c) => c.role === 'psu')?.name;
   for (const c of metadata.columns) {
@@ -294,9 +297,10 @@ export function templateMetadata(
             : ['weight', 'stratum', 'psu'].includes(c.role ?? '') ? null : (c.role ?? null);
     if (!role) continue;
     const described = withRuleTexts(column(c, role, edition), metadata.columns, unit);
-    columns.push(described);
+    const list = edition.absentColumns?.includes(c.name) ? notInEdition : columns;
+    list.push(described);
     if (role === 'measure' && c.disaggregation?.cuts?.length) {
-      columns.push({
+      list.push({
         ...cutColumn(described, c.disaggregation.cuts, metadata.columns.map((m) => m.name)),
         ...(described.universeRule ? { universeRule: described.universeRule } : {}),
         ...(described.indicatorRule ? { indicatorRule: described.indicatorRule } : {}),
@@ -316,6 +320,7 @@ export function templateMetadata(
       ? { level: LEVEL_TEXT[coverage.level] ?? coverage.level, code: coverage.code, label: coverage.label }
       : { level: 'total', code: '', label: 'Total' },
     columns,
+    notInEdition,
     fileColumns: metadata.columns.map((c) => c.name),
     concepts: conceptColumns(metadata, edition, columns),
     editionInfo: editionOf(edition),

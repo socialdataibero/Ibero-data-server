@@ -570,6 +570,17 @@ describe('buildSourceMetadata', () => {
     expect(parseSourceMetadata(structuredClone(meta))).toEqual(meta);
   });
 
+  it('an edition says which columns of the file it does not have; origin columns are of every one', () => {
+    const headers = ['_dataset', '_year', '_row', 'EDAD', 'HLI', 'MESRET'];
+    const meta = build(
+      [edition('e1', [col('EDAD')]), edition('e2', [col('EDAD'), kept('HLI', ['9']), col('MESRET')])],
+      headers,
+    )!;
+    expect(meta.editions.map((e) => e.absentColumns)).toEqual([['HLI', 'MESRET'], undefined]);
+    expect(parseSourceMetadata(structuredClone(meta))).toEqual(meta);
+    expect(parseSourceMetadata({ ...meta, editions: [{ ...meta.editions[0], absentColumns: 'HLI' }] })).toBeNull();
+  });
+
   it('the factor of an edition is given only when it is a column of the file', () => {
     expect(build([edition('e1', [col('FAC', [], 'weight')])], ['EDAD'])?.editions[0].weight).toBeNull();
   });

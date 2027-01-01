@@ -194,6 +194,11 @@ export interface SourceMetadataEdition {
    */
   concepts?: Record<string, string | null>;
   /**
+   * Columns of the file that nothing of this edition was mapped to, so they are empty in all its
+   * rows. Omitted when it has them all, and in copies made before 2027-01-01.
+   */
+  absentColumns?: string[];
+  /**
    * Which strata of this edition were enumerated completely: the column with the sample role
    * `certainty` and its codes as they are in the file (after the recoding). A stratum where one
    * of its records has one of those codes adds nothing to the variance. `null`: none declared
@@ -409,6 +414,9 @@ export function buildSourceMetadata(input: MetadataInput): SourceMetadata | null
       }));
       const concepts = Object.fromEntries(sharedConcepts.map(([concept, names]) =>
         [concept, names.find((name) => e.columns.some((c) => c.canon === name)) ?? null]));
+      const own = new Set(e.columns.map((c) => c.canon));
+      // `_dataset`, `_year` and `_row` are of every edition.
+      const absentColumns = headers.filter((name) => !name.startsWith('_') && !own.has(name));
       return {
         id: e.id,
         name: e.name,
@@ -420,6 +428,7 @@ export function buildSourceMetadata(input: MetadataInput): SourceMetadata | null
         ...roles,
         ...(Object.keys(missingCodes).length > 0 ? { missingCodes } : {}),
         ...(sharedConcepts.length > 0 ? { concepts } : {}),
+        ...(absentColumns.length > 0 ? { absentColumns } : {}),
         certainty:
           certain && (certain.certaintyCodes?.length ?? 0) > 0
             ? {
@@ -621,6 +630,7 @@ function readEdition(e: unknown): SourceMetadataEdition | null {
   const { concepts } = e;
   if (concepts !== undefined &&
     (!isRecord(concepts) || !Object.values(concepts).every((c) => c === null || isText(c)))) return null;
+  if (e.absentColumns !== undefined && !isStringList(e.absentColumns)) return null;
   return {
     id: e.id,
     name: isText(e.name) ? e.name : null,
@@ -633,6 +643,7 @@ function readEdition(e: unknown): SourceMetadataEdition | null {
     ...(e.psu === null || isText(e.psu) ? { psu: e.psu } : {}),
     ...(e.missingCodes !== undefined ? { missingCodes: e.missingCodes as Record<string, string[]> } : {}),
     ...(concepts !== undefined ? { concepts: concepts as Record<string, string | null> } : {}),
+    ...(e.absentColumns !== undefined ? { absentColumns: e.absentColumns } : {}),
     certainty: readCertainty(e.certainty),
   };
 }

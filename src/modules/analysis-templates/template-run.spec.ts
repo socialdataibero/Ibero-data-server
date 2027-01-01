@@ -741,6 +741,24 @@ describe('the edition of the analysis', () => {
     expect(later.columns.some((c) => c.name.startsWith('_'))).toBe(false);
   });
 
+  it('a variable only another edition has is listed apart, and cannot be asked for', async () => {
+    const without = { ...two, editions: [two.editions[0], { ...two.editions[1], absentColumns: ['HLENGUA', 'EDAD'] }] };
+    const input = (edition: string, template: number, name: string) =>
+      listTemplates(templateMetadata(without, edition))[template].inputs.find((i) => i.name === name)!;
+    const all = input('e2000', 0, 'conditions');
+    const some = input('e2010', 0, 'conditions');
+    expect(all.notInEdition).toEqual([]);
+    expect(some.notInEdition.map((o) => o.column)).toEqual(['HLENGUA']);
+    expect(some.options.map((o) => o.column)).toEqual(all.options.map((o) => o.column).filter((c) => c !== 'HLENGUA'));
+    expect(some.variables!.map((v) => v.column)).not.toContain('EDAD');
+    expect(input('e2010', 2, 'measure').notInEdition.map((o) => o.column)).toEqual(['EDAD']);
+
+    const request: TemplateRequest = { templateId: 'proportion', conditions: ['HLENGUA'] };
+    await expect(
+      runTemplate(request, templateMetadata(without, 'e2010'), () => Promise.resolve([])),
+    ).rejects.toMatchObject({ response: { code: 'template_input_unknown' } });
+  });
+
   it('the factor is the edition\'s, and no metadata or no design is no template', () => {
     const otherFactor = templateMetadata({ ...two, editions: [two.editions[0], { ...two.editions[1], weight: 'UPM' }] }, 'e2010')!;
     expect(otherFactor.columns.filter((c) => c.role === 'weight').map((c) => c.name)).toEqual(['UPM']);
