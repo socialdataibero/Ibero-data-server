@@ -4,7 +4,7 @@ import type { TemplateId } from './template-catalog.js';
  * Which charts an analysis offers, with the rules of the `graficas` list of each contract of the
  * second round (`plantillas_pt2`), in its order. Three steps: whether the chart is for this
  * analysis (`when`), whether it can be drawn (`rows`) and whether it is recommended. The charts of
- * the contracts that are not here yet: the map (ticket 17) and those of phase 4.
+ * the contracts that are not here yet: those of phase 4, and the map by municipality.
  */
 
 export type ChartId =
@@ -17,7 +17,11 @@ export type ChartId =
   | 'mancuernas'
   | 'diferencia_margen'
   | 'piramide'
-  | 'combinaciones';
+  | 'combinaciones'
+  | 'coropleta';
+
+/** The editions with the borders of their states in the web app (`src/graficas/geometrias/`). */
+export const MAP_YEARS = [2010, 2020];
 
 /** What the base of a proportion can be in the page; the other templates have only one. */
 type View = 'own' | 'total' | 'both';
@@ -38,6 +42,8 @@ export interface ChartFacts {
   fiveYearAges: boolean;
   /** Only in a gap: its two groups are those of a variable, not one against the total. */
   twoGroups: boolean;
+  /** The states of an edition with a map (`MAP_YEARS`): as the group or as the variable. */
+  states: 'group' | 'variable' | null;
 }
 
 interface ChartRule {
@@ -84,6 +90,12 @@ const PAIR: ChartRule = {
   rows: 30,
 };
 
+/**
+ * The contracts also ask for a source that represents each place. Nothing in the metadata says it:
+ * by state the map is offered, and its figures of low precision are named below it.
+ */
+const MAP: ChartRule = { id: 'coropleta', when: (f) => f.states === 'group' };
+
 const CHARTS: Record<TemplateId, ChartRule[]> = {
   proportion: [
     TABLE,
@@ -101,6 +113,7 @@ const CHARTS: Record<TemplateId, ChartRule[]> = {
       when: grouped,
       views: (f) => (f.pair ? ['own', 'total', 'both'] : ['both']),
     },
+    { ...MAP, recommended: true, views: () => ['own', 'total'] },
   ],
   distribution: [
     TABLE,
@@ -119,6 +132,11 @@ const CHARTS: Record<TemplateId, ChartRule[]> = {
       series: 8,
       recommended: true,
     },
+    {
+      ...MAP,
+      when: (f) => !grouped(f) && f.states === 'variable',
+      recommended: true,
+    },
     // Not in the contract: one panel per category, as the page already had.
     { id: 'barras_horizontales', when: grouped },
   ],
@@ -129,6 +147,7 @@ const CHARTS: Record<TemplateId, ChartRule[]> = {
     { id: 'barras_horizontales', when: split, rows: 20 },
     INTERVALS,
     { ...PAIR, recommended: true },
+    { ...MAP, recommended: true },
   ],
   ratio: [
     TABLE,
@@ -137,6 +156,7 @@ const CHARTS: Record<TemplateId, ChartRule[]> = {
     LOLLIPOP,
     INTERVALS,
     PAIR,
+    { ...MAP, recommended: true },
   ],
   combinations: [
     TABLE,
@@ -147,6 +167,7 @@ const CHARTS: Record<TemplateId, ChartRule[]> = {
     },
     { id: 'barras_horizontales', when: (f) => !grouped(f) },
     { id: 'barras_apiladas_100', when: split, recommended: true },
+    MAP,
     { id: 'barras_horizontales', when: grouped },
   ],
   gap: [
@@ -164,6 +185,7 @@ const CHARTS: Record<TemplateId, ChartRule[]> = {
       rows: 40,
       recommended: true,
     },
+    MAP,
     // Not in the contract: the only chart of a group against the total in a census, without margin.
     { id: 'barras_horizontales', when: split },
   ],

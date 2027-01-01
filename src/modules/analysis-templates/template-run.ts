@@ -30,7 +30,7 @@ import {
   type CombinationPlan,
 } from './condition-combinations.js';
 import { fileCriterionSql } from './criteria.js';
-import { chartsFor, type ChartOffer } from './template-charts.js';
+import { chartsFor, MAP_YEARS, type ChartOffer } from './template-charts.js';
 import {
   planRatio,
   ratioMissingSql,
@@ -1489,6 +1489,8 @@ function charts(plan: Plan, rows: ResultRow[]): TemplateResult['charts'] {
   const pair = categories
     .map(({ column, codes, missing }) => ({ column, codes: codes.filter((code) => !missing.includes(code)) }))
     .find(({ codes }) => codes.length === 2);
+  const withMap = MAP_YEARS.includes(plan.metadata.edition ?? 0);
+  const ofStates = (c: { geoLevel?: string } | null | undefined) => withMap && c?.geoLevel === 'entidad';
   const offer = chartsFor(plan.template.id, {
     groups: plan.group ? new Set(rows.filter((r) => !r.es_total).map((r) => r.grupo_codigo ?? r.cve)).size : null,
     breakdowns: categories.map(({ codes }) => codes.length),
@@ -1501,6 +1503,7 @@ function charts(plan: Plan, rows: ResultRow[]): TemplateResult['charts'] {
     intervals: rows.some((r) => (r.brecha ? r.brecha.li_diferencia : r.li) !== null),
     fiveYearAges: plan.variable?.fiveYearGroups === true,
     twoGroups: plan.gap?.mode === 'pair',
+    states: ofStates(plan.group) ? 'group' : ofStates(plan.variable) ? 'variable' : null,
   });
   return { ...offer, pair: pair ?? null, order: chartOrder(plan) };
 }

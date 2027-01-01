@@ -634,6 +634,23 @@ describe('what the page starts with', () => {
     expect((await run({ ...base, breakdowns: ['ESCOLARIDAD'] })).charts.pair).toBeNull();
   });
 
+  it('a map only by state, and in the editions with the borders of their states', async () => {
+    const view = "SELECT '0' || (range % 2 + 1) AS CVE_MUN, '1' AS HLENGUA, 1 AS FACTOR, 'e' AS ESTRATO, 'u' || range AS UPM FROM range(200)";
+    const offered = async (geoLevel: string, edition: number | null, request: Partial<TemplateRequest>) => {
+      const columns = metadata.columns
+        .filter((c) => ['CVE_MUN', 'HLENGUA', 'FACTOR', 'ESTRATO', 'UPM'].includes(c.name))
+        .map((c) => (c.name === 'CVE_MUN' ? { ...c, geoLevel } : c));
+      const states = { ...metadata, edition, columns, fileColumns: columns.map((c) => c.name) };
+      return (await runSynthetic(view, { templateId: 'proportion', ...request }, states)).charts.compatible.includes('coropleta');
+    };
+    const grouped = { conditions: ['HLENGUA'], group: 'CVE_MUN' };
+    expect(await offered('entidad', 2020, grouped)).toBe(true);
+    expect(await offered('entidad', 2010, { templateId: 'distribution', variable: 'CVE_MUN' })).toBe(true);
+    expect(await offered('entidad', 2000, grouped)).toBe(false);
+    expect(await offered('entidad', null, grouped)).toBe(false);
+    expect(await offered('municipio', 2020, grouped)).toBe(false);
+  });
+
   it('a condition can be written with every variable of answers or numbers, without its missing codes', () => {
     const conditions = listTemplates(metadata)[0].inputs.find((i) => i.name === 'conditions')!;
     const roles = new Set(conditions.variables!.map((v) => v.role));

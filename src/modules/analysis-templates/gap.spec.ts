@@ -130,7 +130,10 @@ describe('the figures of a gap', () => {
     const { rows } = await run({ measure: 'EDAD', compare: speakers, group: 'ENT', breakdowns: ['SEXO', 'AUTOADS', 'ALFABET'] });
     const cell = rows.find((r) => r.es_total && r.desagregaciones.SEXO === '3' && r.desagregaciones.AUTOADS === null && r.desagregaciones.ALFABET === null)!;
     const { rows: bySex } = await run({ measure: 'EDAD', compare: speakers, breakdowns: ['SEXO'] });
-    expect(cell.brecha).toEqual(bySex.find((r) => r.desagregaciones.SEXO === '3')!.brecha);
+    // DuckDB adds up in parallel: the last digits depend on the order.
+    const rounded = (gap: unknown) =>
+      JSON.parse(JSON.stringify(gap), (_, v) => (typeof v === 'number' ? Number(v.toPrecision(12)) : v));
+    expect(rounded(cell.brecha)).toEqual(rounded(bySex.find((r) => r.desagregaciones.SEXO === '3')!.brecha));
   });
 
   it('against the total, a «no especificado» group leaves the total too, or is one more category', async () => {

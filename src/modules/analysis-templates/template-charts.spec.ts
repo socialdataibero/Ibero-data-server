@@ -12,9 +12,12 @@ const FACTS: ChartFacts = {
   intervals: true,
   fiveYearAges: false,
   twoGroups: false,
+  states: null,
 };
 const BY_SEX = { breakdowns: [2], pair: true };
 const STATES = { groups: 32 };
+/** The same, in an edition with the borders of its states. */
+const WITH_MAP = { ...STATES, states: 'group' as const };
 
 /** What each analysis offers, the recommended first and then the others, as the page lists them. */
 const offer = (template: TemplateId, facts: Partial<ChartFacts>) => {
@@ -196,6 +199,56 @@ describe('charts of each template', () => {
       ['barras_horizontales'],
       ['tabla'],
     ],
+
+    [
+      'a map by state',
+      'proportion',
+      WITH_MAP,
+      ['lollipop', 'coropleta'],
+      ['tabla', 'barras_horizontales'],
+    ],
+    [
+      'the state as the variable',
+      'distribution',
+      { series: 32, states: 'variable' },
+      ['barras_horizontales', 'coropleta'],
+      ['tabla'],
+    ],
+    [
+      'the state as the variable, by area: without a map',
+      'distribution',
+      { series: 32, states: 'variable', groups: 2 },
+      ['barras_apiladas_100'],
+      ['tabla', 'barras_horizontales'],
+    ],
+    [
+      'a mean by state and sex',
+      'weighted_mean',
+      { ...WITH_MAP, ...BY_SEX },
+      ['lollipop', 'coropleta'],
+      ['tabla', 'barras_horizontales'],
+    ],
+    [
+      'a ratio by state',
+      'ratio',
+      WITH_MAP,
+      ['lollipop', 'coropleta'],
+      ['tabla', 'barras_horizontales'],
+    ],
+    [
+      'three conditions by state: the map is not one of the recommended',
+      'combinations',
+      { ...WITH_MAP, series: 3 },
+      ['barras_apiladas_100'],
+      ['tabla', 'coropleta', 'barras_horizontales'],
+    ],
+    [
+      'a gap by state: the map is not one of the recommended',
+      'gap',
+      { ...WITH_MAP, twoGroups: true },
+      ['mancuernas', 'diferencia_margen'],
+      ['tabla', 'coropleta', 'barras_horizontales'],
+    ],
   ])('%s (%s)', (_, template, facts, recommended, others) => {
     expect(offer(template, facts)).toEqual([recommended, others]);
   });
@@ -214,6 +267,7 @@ describe('charts of each template', () => {
               intervals: !!(flags & 1),
               fiveYearAges: !!(flags & 2),
               twoGroups: !!(flags & 4),
+              states: groups === null ? 'variable' : 'group',
             });
             expect(compatible).toContain('tabla');
             expect(new Set(compatible).size).toBe(compatible.length);
@@ -237,6 +291,12 @@ describe('charts of each template', () => {
       chartsFor('proportion', { ...FACTS, groups: 11, ...BY_SEX }).views
         .mancuernas,
     ).toEqual(['own', 'total', 'both']);
+  });
+
+  it('a map shows one base of a proportion', () => {
+    expect(
+      chartsFor('proportion', { ...FACTS, ...WITH_MAP }).views.coropleta,
+    ).toEqual(['own', 'total']);
   });
 });
 
